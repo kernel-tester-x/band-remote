@@ -7,9 +7,11 @@ import android.util.Log
 import com.marvis.bandremote.protocol.Cmd
 import com.marvis.bandremote.protocol.Protocol
 import com.marvis.bandremote.util.Prefs
+import com.marvis.bandremote.util.TraceLevel
 import java.lang.reflect.Array as ReflectArray
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import java.util.concurrent.Executors
 
 /**
  * ============================================================
@@ -95,6 +97,18 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
 
     private val main = Handler(Looper.getMainLooper())
 
+    /**
+     * ⑤ 批帧分发线程：单一后台 Executor，严格 FIFO 保序（批内顺序 + 跨批顺序都不变）。
+     * ★ 不再把整批帧塞进一个 main Runnable —— 粘包时每帧同步跑 trace 写 SP、dispatchGesture、
+     *   反射 sendRaw，会长时间占住主线程。这里只做「解码后分发」，实际动作由
+     *   CommandDispatcher / RemoteAccessibilityService 各自切回 main（见其 execute() 注释）。
+     * ★ daemon 线程，stop() 不 shutdown：通道可能被 switchTransport 反复 start/stop，
+     *   shutdown 后无法复用；单实例daemon 随进程退出回收，无泄漏累积。
+     */
+    private val rxExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "band-rx").apply { isDaemon = true }
+    }
+
     // ---- SDK 句柄：统一用 Any? 持有，避免编译期依赖 ----
     private var nodeApi: Any? = null
     private var authApi: Any? = null
@@ -107,7 +121,12 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
 
     @Volatile
     private var running = false
+    @Volatile
+    private var retryScheduled = false
     private var retryCount = 0
+
+    private var cachedTaskClass: Class<*>? = null
+    private var taskClassResolved = false
 
     /** 周期探活计数（用于降低留痕频率，避免挤掉关键记录） */
     private var probeCount = 0L
@@ -125,10 +144,10 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             if (!running || nodeId == null) return
             if (currentState == LinkState.CONNECTED) return
             // ★ 探活很频繁（每 3s），若每条都写 trace 会把 WEARAPP / SEND_FAIL 等
-            //   关键记录从 60 条窗口里挤掉。故只在第 1 次与每 10 次时留痕。
+            //   关键记录从 60 条窗口里挤掉。故只在第 1 次与每 10 次时留痕，且标 PERIODIC 不覆盖 linkDetail。
             probeCount += 1
             if (probeCount == 1L || probeCount % 10L == 0L) {
-                Prefs(context).traceLink("PROBE | 周期探活 #$probeCount")
+                Prefs(context).traceLink("PROBE | 周期探活 #$probeCount", TraceLevel.PERIODIC)
             }
             sendRaw(Protocol.encode(Cmd.PING, 0, ""))
             main.postDelayed(this, PING_PROBE_MS)
@@ -162,6 +181,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             return
         }
         running = true
+        retryScheduled = false
         retryCount = 0
 
         if (!ensureSdk()) {
@@ -179,6 +199,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
 
     override fun stop() {
         running = false
+        retryScheduled = false
         main.removeCallbacks(retryTask)
         main.removeCallbacks(pingTask)
         unregisterMessageListener()
@@ -207,12 +228,17 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
                 taskBridge(task, "sendMessage",
                     onSuccess = { Log.d(TAG, "[TX OK] " + frame.trim()) },
                     onFailure = { e ->
+                        if (!running) return@taskBridge
                         Log.w(TAG, "sendMessage 失败：${e.message}")
                         // ★ 下行失败是关键证据：说明通道根本没建立（而非手环端没主动握手）
                         Prefs(context).traceLink("SEND_FAIL | ${e.message}")
+                        // 立即停止探活并反注册旧监听，防止 3s pingTask 无限重置 5s retryTask 造成活锁
+                        main.removeCallbacks(pingTask)
+                        unregisterMessageListener()
                         // 发送失败通常意味着节点掉线：回到 CONNECTING 并重新发现节点
-                        if (running) {
+                        if (!retryScheduled) {
                             retryCount = 0
+                            retryScheduled = true
                             state(LinkState.CONNECTING, "发送失败，正在重新发现节点：${e.message}")
                             main.removeCallbacks(retryTask)
                             main.postDelayed(retryTask, RETRY_INTERVAL_MS)
@@ -283,6 +309,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
 
     /** NodeApi.getConnectedNodes() -> 取第一个（手环） */
     private fun queryNodes() {
+        retryScheduled = false
         if (!running) {
             return
         }
@@ -296,6 +323,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             }
             taskBridge(task, "getConnectedNodes",
                 onSuccess = { result ->
+                    if (!running) return@taskBridge
                     val list = result as? List<*>
                     val node = list?.firstOrNull()
                     // ★ Node.id / Node.name 是 public 字段，没有 getId()/getName()，
@@ -318,6 +346,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
                     }
                 },
                 onFailure = { e ->
+                    if (!running) return@taskBridge
                     Log.w(TAG, "getConnectedNodes 失败：${e.message}")
                     onNoNode()
                 })
@@ -333,6 +362,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             return
         }
         retryCount += 1
+        retryScheduled = true
         // ★ 不再"重试 N 次就永久放弃"：手环往往稍后才连上、互联服务也可能晚于 App 就绪。
         //   一旦放弃就只能靠用户切通道或重启 App 才能恢复 —— 这正是"永远显示未连接"的成因之一。
         //   改为持续重试（间隔 5s），直到 stop() 被调用。
@@ -362,6 +392,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             }
             taskBridge(task, "checkPermission",
                 onSuccess = { result ->
+                    if (!running) return@taskBridge
                     if (result as? Boolean == true) {
                         Log.i(TAG, "DEVICE_MANAGER 已授权")
                         registerMessageListener()
@@ -371,6 +402,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
                     }
                 },
                 onFailure = { e ->
+                    if (!running) return@taskBridge
                     Log.w(TAG, "checkPermission 失败，尝试直接申请：${e.message}")
                     requestPermission(permission)
                 })
@@ -401,10 +433,12 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             }
             taskBridge(task, "requestPermission",
                 onSuccess = {
+                    if (!running) return@taskBridge
                     Log.i(TAG, "DEVICE_MANAGER 申请成功")
                     registerMessageListener()
                 },
                 onFailure = { e ->
+                    if (!running) return@taskBridge
                     Log.w(TAG, "权限申请失败：${e.message}")
                     state(
                         LinkState.DISCONNECTED,
@@ -435,6 +469,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             }
             taskBridge(task, "isWearAppInstalled",
                 onSuccess = { r ->
+                    if (!running) return@taskBridge
                     val installed = r as? Boolean
                     Prefs(context).traceLink("WEARAPP | 手环端应用已安装=$installed")
                     // ★ 无论装没装都尝试拉起一次：
@@ -451,6 +486,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
                     main.postDelayed(pingTask, 2000L)
                 },
                 onFailure = { e ->
+                    if (!running) return@taskBridge
                     Prefs(context).traceLink("WEARAPP | 检测失败：${e.message}")
                 })
         } catch (e: Throwable) {
@@ -523,6 +559,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
             }
             taskBridge(task, "addListener",
                 onSuccess = {
+                    if (!running) return@taskBridge
                     Log.i(TAG, "消息监听已注册，nodeId=$id")
                     // ★★ 这里【不能】置 CONNECTED。
                     //   addListener 成功只说明「手机侧」注册了一个本地监听，整个
@@ -536,6 +573,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
                     probeWearApp()
                 },
                 onFailure = { e ->
+                    if (!running) return@taskBridge
                     Log.w(TAG, "addListener 失败：${e.message}")
                     state(LinkState.DISCONNECTED, "消息监听注册失败：${e.message}")
                 })
@@ -562,6 +600,7 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
 
     /** SDK 回调（可能不在主线程）-> 拆帧 -> 交回上层分发 */
     private fun onMessageBytes(from: String?, payload: ByteArray) {
+        if (!running) return
         var raw = String(payload, Charsets.UTF_8)
         if (raw.isBlank()) {
             return
@@ -589,10 +628,14 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
         // ★ 收到手环端发来的第一帧 = 双向通道真正打通，这才是可以对外宣称「已连接」的时刻。
         //   （此前 addListener 成功只代表手机侧就绪，见 registerMessageListener 的注释）
         if (currentState != LinkState.CONNECTED) {
+            retryScheduled = false
+            main.removeCallbacks(retryTask)
             main.removeCallbacks(pingTask) // 已打通，停止主动探活
             state(LinkState.CONNECTED, "已收到手环端数据，双向通道打通（节点：${nodeName ?: from}）")
         }
-        main.post { frames.forEach { notifyFrame(it) } }
+        // ⑤ 解码已完成，交给单一后台 rx 线程按序分发；上层自行把 UI / dispatchGesture / ACK
+        //   切回 main。禁止改成 main.post { frames.forEach ... }（粘包会压住主线程）。
+        rxExecutor.execute { frames.forEach { notifyFrame(it) } }
     }
 
     // ---------------- 反射工具 ----------------
@@ -661,15 +704,31 @@ class InterconnectTransport(private val context: Context) : BaseTransport() {
         }
     }
 
+    private fun resolveTaskClass(): Class<*>? {
+        if (!taskClassResolved) {
+            taskClassResolved = true
+            cachedTaskClass = try {
+                Class.forName(CLS_TASK)
+            } catch (e: Throwable) {
+                null
+            }
+        }
+        return cachedTaskClass
+    }
+
     /**
-     * 查找方法：优先在公开的 Task 接口上找（SDK 实现类可能是 package-private，
-     * 直接 Method.invoke 会抛 IllegalAccessException），找不到再沿类层级查。
+     * 查找方法：若 target 是 Task 实例则优先在公开的 Task 接口上找（SDK 实现类可能是
+     * package-private，直接 Method.invoke 会抛 IllegalAccessException），其余对象直接沿类层级查，
+     * 避免每次发帧在 Task 上查不到而重复抛 NoSuchMethodException。
      */
     private fun findMethod(target: Any, name: String, vararg params: Class<*>): Method? {
-        try {
-            return Class.forName(CLS_TASK).getMethod(name, *params).also { it.isAccessible = true }
-        } catch (e: Throwable) {
-            // Task 接口不存在或无此方法，继续按实现类查找
+        val taskCls = resolveTaskClass()
+        if (taskCls != null && taskCls.isInstance(target)) {
+            try {
+                return taskCls.getMethod(name, *params).also { it.isAccessible = true }
+            } catch (e: Throwable) {
+                // Task 接口无此方法，继续按实现类查找
+            }
         }
         var c: Class<*>? = target.javaClass
         while (c != null) {

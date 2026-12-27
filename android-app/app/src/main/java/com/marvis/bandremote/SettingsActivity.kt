@@ -162,6 +162,16 @@ class SettingsActivity : AppCompatActivity() {
                 FloatingStatusWindow.hide()
             }
         }
+        // ② P1 两段 stroke 真拖拽开关：仅改本地 Prefs.dragMode，不进协议。
+        //   默认 legacy（与 v0.3.0 一致）；trueDrag 仅在开关开启且 API>=26 时由执行层生效，
+        //   故此处对低版本给出「自动回退 600ms 直线」提示，避免用户误以为开关失效。
+        binding.swDragMode.setOnCheckedChangeListener { _, checked ->
+            if (suppressSwitchCallback) return@setOnCheckedChangeListener
+            prefs.dragMode = if (checked) Prefs.DRAG_MODE_TRUE_DRAG else Prefs.DRAG_MODE_LEGACY
+            if (checked && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                Toast.makeText(this, "当前系统低于 Android 8.0，将自动回退 600ms 直线", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     // ---------------- 快捷启动应用 ----------------
@@ -228,6 +238,7 @@ class SettingsActivity : AppCompatActivity() {
             binding.swMouseMode.isChecked = prefs.mouseMode
             binding.swAutoStart.isChecked = prefs.autoStart
             binding.swFloatWindow.isChecked = prefs.floatingWindow
+            binding.swDragMode.isChecked = prefs.dragMode == Prefs.DRAG_MODE_TRUE_DRAG
         } finally {
             suppressSwitchCallback = false
         }

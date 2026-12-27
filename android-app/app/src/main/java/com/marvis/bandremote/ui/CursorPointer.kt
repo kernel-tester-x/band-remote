@@ -66,6 +66,8 @@ object CursorPointer {
     /** 是否已排入一次待执行的视图刷新 */
     private var flushScheduled = false
 
+    private val flushRunnable = Runnable { flush() }
+
     // ---------------- 状态查询 ----------------
 
     fun isShowing(): Boolean = view != null
@@ -95,8 +97,25 @@ object CursorPointer {
      * @return 是否已处于显示状态；缺少悬浮窗权限或添加窗口失败时返回 false
      */
     @Synchronized
-    fun show(context: Context): Boolean {
+    fun show(context: Context): Boolean = showInternal(context, null, null)
+
+    /**
+     * 在指定屏幕物理像素坐标处显示指针（用于预览首帧直落起点，避免先在屏幕中心闪跳）。
+     */
+    @Synchronized
+    fun showAt(context: Context, x: Float, y: Float): Boolean = showInternal(context, x, y)
+
+    private fun showInternal(context: Context, initX: Float?, initY: Float?): Boolean {
         if (view != null) {
+            if (initX != null && initY != null) {
+                warpTo(initX, initY)
+                main.removeCallbacks(flushRunnable)
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    flush()
+                } else {
+                    main.post(flushRunnable)
+                }
+            }
             return true
         }
         val app = context.applicationContext
@@ -112,8 +131,11 @@ object CursorPointer {
 
         val size = dpToPx(app, DIAMETER_DP)
         val (screenW, screenH) = screenSize(windowManager)
-        // 首次显示放在屏幕正中；再次显示（如无障碍重启）沿用上次位置
-        if (centerX < 0f || centerY < 0f) {
+        // 指定坐标则直落起点；否则首次显示放在屏幕正中、再次显示沿用上次位置
+        if (initX != null && initY != null) {
+            centerX = initX
+            centerY = initY
+        } else if (centerX < 0f || centerY < 0f) {
             centerX = screenW / 2f
             centerY = screenH / 2f
         }
@@ -141,6 +163,8 @@ object CursorPointer {
     /** 隐藏指针（幂等）。保留最后坐标，便于下次显示时原地恢复 */
     @Synchronized
     fun hide() {
+        main.removeCallbacks(flushRunnable)
+        flushScheduled = false
         val v = view ?: return
         val windowManager = wm
         view = null
@@ -260,7 +284,7 @@ object CursorPointer {
             return
         }
         flushScheduled = true
-        main.postDelayed({ flush() }, COALESCE_MS)
+        main.postDelayed(flushRunnable, COALESCE_MS)
     }
 
     @Synchronized

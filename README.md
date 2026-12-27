@@ -32,7 +32,7 @@ cd band-quickapp && npm install && npm run release      # → .rpk
 
 **⚠️ Signing**: the APK and the rpk must be signed with the **same** keystore. The Interconnect SDK verifies signatures and fails *silently* on mismatch — the phone side simply keeps reporting "not connected", which is very hard to diagnose. Neither the SDK (`.aar`) nor a keystore is shipped here; see the Chinese sections below for the download link and signing setup.
 
-**Status**: end-to-end remote control verified on a real device; latest release `v0.3.0` (2026-11-10) adds tap-where-you-touch, swipe paging and long-press drag on top of the full-screen function menu. Both the rpk and the APK must be updated for this release; the mouse-pointer mode remains available as a toggle.
+**Status**: end-to-end remote control verified on a real device; latest release `v0.3.1` (2026-12-27) intercepts the Band 9 right-swipe system-back gesture as `SWIPE_RIGHT` (moving exit to the menu), adds real-time drag preview on both band and phone, rewrites the reconnect recovery state machine, and improves Android gesture reliability with deferred ACKs. Both the rpk and the APK should be updated together; the mouse-pointer mode remains available as a toggle.
 
 MIT licensed. Unofficial personal project — not affiliated with Xiaomi, and Android is a trademark of Google LLC.
 
@@ -42,9 +42,9 @@ MIT licensed. Unofficial personal project — not affiliated with Xiaomi, and An
 
 | 分类 | 能力 |
 |---|---|
-| 手势 | 上滑 / 下滑 / 左滑 / 右滑（默认模式下滑动即翻页） |
+| 手势 | 上滑 / 下滑 / 左滑 / 右滑（默认模式下滑动即翻页，已拦截右滑系统返回） |
 | 点按 | 归一化坐标绝对定位，点哪打哪（`CLICK n:nx,ny`） |
-| 拖拽 | 长按 800ms 后移动，起止点归一化下发（`DRAG`） |
+| 拖拽 | 长按 800ms 后移动，支持手环十字准星 + 手机端实时指针预览，起止点归一化下发（`DRAG`） |
 | 导航 | 返回、桌面、多任务、锁屏 |
 | 音量 | 音量增、音量减、静音 |
 | 鼠标模式 | 屏幕虚拟指针、位移、点击（支持归一化坐标与绝对像素） |
@@ -234,7 +234,8 @@ band-remote/
 - **手机端**：协议编解码、指令路由、无障碍执行、ACK 回执已全链路验证通过（adb 广播注入 MOCK 通道实测）。
 - **手环端**：UI 与手势链路可用；互联通道可发现手环节点、拉起对端应用。
 - **端到端遥控**：2026-11-06 使用者反馈，`v0.2.0` 构建已跑通，手环可遥控手机；全屏功能菜单与新图标均真机验证通过。
-- **当前正式版 `v0.3.0`（2026-11-10 真机验证）**：默认交互改为「点哪打哪 + 滑动翻页 + 长按拖拽」，放宽点击判定（24px / 450ms）、修正定位兜底矩形，并新增双端 `DRAG` 指令；鼠标模式开关与原有指针逻辑保留不变。连接页显示 `BUILD_TAG = 'v0.3.0'`；手环端平台版本 `1.0.8 / 8`、手机端 `2 / 1.0.1`。**本版需同时覆盖安装 rpk 与 APK**（协议新增 `DRAG`，旧 APK 不认识该指令）。
+- **历史版本 `v0.3.0`（2026-11-10 真机验证）**：默认交互改为「点哪打哪 + 滑动翻页 + 长按拖拽」，放宽点击判定（24px / 450ms）、修正定位兜底矩形，并新增双端 `DRAG` 指令；鼠标模式开关与原有指针逻辑保留不变。
+- **当前正式版 `v0.3.1`（2026-12-27 真机验证）**：拦截手环右滑系统返回并转为 `SWIPE_RIGHT`（退出入口移至功能菜单底部「返回连接页」）；新增拖拽实时预览（手环十字准星 + 手机端临时悬浮指针）；重构手环连接自愈状态机与手机端延迟 ACK / 保序分发，并收口 Manifest 权限。连接页显示 `BUILD_TAG = 'v0.3.1'`；手环端平台版本 `1.0.8 / 8`、手机端 `2 / 1.0.1`。**建议同步覆盖安装 rpk 与 APK**。
 
 > 排障提示：HyperOS 的后台管控会冻结后台 App，心跳定时器停跑，**表象与断连一模一样**。排查时务必把 App 留在前台。
 

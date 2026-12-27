@@ -72,7 +72,7 @@ object FloatingStatusWindow {
 
         val view = LayoutInflater.from(app).inflate(R.layout.view_floating_status, null)
         statusText = view.findViewById(R.id.tv_float_status)
-        statusText?.text = "链路：未连接"
+        statusText?.text = "链路：" + com.marvis.bandremote.App.instance.transport.stateText()
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

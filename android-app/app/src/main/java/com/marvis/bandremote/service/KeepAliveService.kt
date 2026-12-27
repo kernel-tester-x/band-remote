@@ -51,8 +51,7 @@ class KeepAliveService : Service() {
 
         /** 停止保活服务 */
         fun stop(context: Context) {
-            val intent = Intent(context, KeepAliveService::class.java).setAction(ACTION_STOP)
-            context.startService(intent)
+            context.stopService(Intent(context, KeepAliveService::class.java))
         }
     }
 
@@ -74,8 +73,10 @@ class KeepAliveService : Service() {
         running = true
         // 确保传输通道已在运行
         App.instance.ensureTransportStarted()
-        // 展示悬浮窗状态
-        FloatingStatusWindow.show(this)
+        // 仅当用户开启悬浮窗提示时才展示
+        if (App.instance.prefs.floatingWindow) {
+            FloatingStatusWindow.show(this)
+        }
         return START_STICKY
     }
 

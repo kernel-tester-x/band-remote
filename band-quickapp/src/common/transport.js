@@ -12,8 +12,8 @@
  *  ★ 可替换点 ★
  *    - 若你的 Vela SDK 版本 interconnect API 名称不同（如 connect/send/onMessage 等），
  *      只需修改本文件中标注 [ADAPTER] 的一处即可，上层协议与页面代码无需改动。
- *    - 若后续改用 BLE GATT 直连，可新增一个 transport-ble.js 实现同样接口，
- *      在 app.ux 中替换初始化对象即可。
+ *    - 通道唯一为 @system.interconnect（手环 9 不支持 BLE / system.fetch / system.request）；
+ *      未来若需替换通道，在 [ADAPTER] 标记处替换实现并保持同样接口即可。
  */
 
 import protocol from './protocol'
@@ -28,12 +28,39 @@ export const STATE = {
   CONNECTED: 2      // 已连接
 }
 
+// ------------------------------------------------------------------
+// 恢复状态机 / ACK 超时参数（v0.3.1 本地优化）
+// ------------------------------------------------------------------
+const COOLDOWN_MS = 3000
+const PROBE_INTERVAL_MS = 3000
+const PROBE_MAX = 20
+const RETRY_INTERVAL_MS = 3000
+const AUTO_RETRY_MAX = 5
+const NO_PONG_ESCALATE = 3          // 连续 3 次（≈9s）无 PONG 才升级重建
+const KEEPALIVE_INTERVAL_MS = 10000
+const HEARTBEAT_INTERVAL_MS = 20000
+export const ACK_TIMEOUT_MS_DEFAULT = 3000
+export const ACK_TIMEOUT_MS_GESTURE = 5000
+// ★ 仅 6 个手势指令字走延迟 ACK；不含 CURSOR_MOVE（该指令不逐帧回 ACK、不登记 pending）
+export const GESTURE_LONG_ACK = {
+  CLICK: 1, DRAG: 1,
+  SWIPE_UP: 1, SWIPE_DOWN: 1, SWIPE_LEFT: 1, SWIPE_RIGHT: 1
+}
+
+/** 按指令字解析 ACK 超时：显式 timeoutMs 优先，其次手势白名单，其余取默认值 */
+function resolveAckTimeout(cmd, timeoutMs) {
+  if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+    return timeoutMs
+  }
+  return GESTURE_LONG_ACK[cmd] ? ACK_TIMEOUT_MS_GESTURE : ACK_TIMEOUT_MS_DEFAULT
+}
+
 /**
  * ★ 构建标识，会显示在手环连接页上。
  *   用途：排查时一眼确认「手上装的到底是哪一版」——此前反复出现
  *   "我改了但用户装的还是旧版"的错位，白跑很多轮。改这里必须同步 +1。
  */
-export const BUILD_TAG = 'v0.3.0'
+export const BUILD_TAG = 'v0.3.1'
 
 /**
  * 本版包含的能力清单（同样显示在页面上，便于核对）。
@@ -114,8 +141,26 @@ class Transport {
     this.seq = 0                      // 指令自增序号
     this.listeners = []               // 状态变化监听
     this.messageHandlers = []         // 收到手机端下发消息的监听
-    this.pending = {}                 // seq -> 回调，等待 ACK
+    // seq -> { cb, timeoutMs, timer }，等待 ACK（⑥ 预留结构；本轮调用点不传 cb，pending 恒空）
+    this.pending = {}
     this.heartbeatTimer = null
+    // v0.3.1 ⑤ 恢复状态机：三类定时器 + 去重 / 冷却 / 计数
+    this.probeTimer = null
+    this.autoRetryTimer = null
+    this.keepAliveTimer = null
+    this._recovering = false
+    this.lastLostAt = 0
+    this._failCount = 0
+    this.phase = 'idle'               // idle|connecting|recovering|connected|mock
+    this.probeCount = 0
+    this.retryCount = 0
+    this.noPongCount = 0
+    this._connGen = 0
+    this._diagTimer = null
+    this._legacyMsgBound = false
+    this._keepAliveTicks = 0
+    // ② P4：连接收敛点之后的同步钩子
+    this.postConnectHooks = []
     this.lastError = ''
     // ★ 诊断信息：手环端日志在本机完全读不到，只能把这些值渲染到页面上给人看。
     this.diag = {
@@ -190,6 +235,40 @@ class Transport {
     }
   }
 
+  /**
+   * ② P4：注册「连接收敛点之后」的同步钩子，返回注销函数。
+   * ★ 注册时若已 CONNECTED 立即回调一次（单例在 index 页已建连、进 remote 页不会再触发 markConnected）。
+   */
+  onConnected(cb) {
+    if (typeof cb !== 'function') {
+      return () => {}
+    }
+    this.postConnectHooks.push(cb)
+    if (this.state === STATE.CONNECTED) {
+      try {
+        cb()
+      } catch (e) {
+        logger.error('连接后钩子异常', e)
+      }
+    }
+    return () => {
+      const i = this.postConnectHooks.indexOf(cb)
+      if (i >= 0) {
+        this.postConnectHooks.splice(i, 1)
+      }
+    }
+  }
+
+  flushPostConnect() {
+    this.postConnectHooks.forEach((cb) => {
+      try {
+        cb()
+      } catch (e) {
+        logger.error('连接后钩子异常', e)
+      }
+    })
+  }
+
   emitState() {
     const text = this.getStateText()
     this.listeners.forEach((cb) => {
@@ -243,31 +322,53 @@ class Transport {
         return
       }
 
+      this._connGen += 1
+      const gen = this._connGen
+
       // ★★ 探测 conn 的真实能力：把可用方法名列到页面上。
       //   此前 conn 上连 diagnosis 都没有，强烈怀疑 instance() 返回的不是有效实例
       //   （可能拿错了模块对象 / 需要参数 / 需要先完成某步）。 dump 出来一看便知。
       this.probeConnCapability()
 
       this.conn.onmessage = (res) => {
+        if (gen !== this._connGen) return
         const raw = res && (res.data || res.message) ? (res.data || res.message) : res
         this.handleIncoming(raw)
       }
       this.conn.onopen = () => {
+        if (gen !== this._connGen) return
         logger.log('interconnect 通道已打开')
         this.markConnected('onopen')
       }
       this.conn.onclose = (res) => {
+        if (gen !== this._connGen) return
         // ★ 记录关闭原因：之前只改状态不留原因，导致"手环连不上"完全无法定位
         const reason = res && (res.data || res.message || res.reason)
         logger.warn('interconnect 通道已关闭', JSON.stringify(res))
-        this.state = STATE.DISCONNECTED
-        this.diag.msg = '通道关闭' + (reason ? '：' + reason : '')
-        this.stopHeartbeat()
-        this.emitState()
+        // ★ 仅当尚无更有用原因时写（保护「发送失败 args=[...]」，与 runDiagnosis 同源约定）
+        if (!this.diag.msg) {
+          this.diag.msg = '通道关闭' + (reason ? '：' + reason : '')
+        }
+        if (this.keepAliveTimer !== null) {
+          this.stopKeepAlive()
+          this._recovering = false
+          this.lastLostAt = 0
+        }
+        // ⑤ 不再自行停心跳 / 广播，统一收敛到恢复状态机。
+        //    ★ 必须走 onLinkLost（先落状态再转交）：通道关闭时 state 仍是 CONNECTED，
+        //      直接调 enterRecovering 会被 CONNECTED 守卫当成迟到回调挡掉。
+        this.onLinkLost('通道关闭')
         // 关掉后立刻诊断一次，把原因码抓到手
-        setTimeout(() => this.runDiagnosis(), 500)
+        this._clearDiagTimer()
+        this._diagTimer = setTimeout(() => {
+          this._diagTimer = null
+          if (gen === this._connGen) {
+            this.runDiagnosis()
+          }
+        }, 500)
       }
       this.conn.onerror = (res) => {
+        if (gen !== this._connGen) return
         logger.warn('interconnect 通道错误', JSON.stringify(res))
         this.diag.msg = '错误 ' + ((res && (res.data || res.message)) || (res && res.code) || '')
         this.emitState()
@@ -277,6 +378,7 @@ class Transport {
       if (typeof this.conn.getReadyState === 'function') {
         this.conn.getReadyState({
           success: (res) => {
+            if (gen !== this._connGen) return
             this.diag.ready = String((res && res.status) !== undefined ? res.status : '')
             if (res && res.status === 1) {
               logger.log('getReadyState 已连接')
@@ -286,6 +388,7 @@ class Transport {
             }
           },
           fail: (res, code) => {
+            if (gen !== this._connGen) return
             logger.warn('getReadyState 失败 code=' + code)
             this.diag.msg = 'getReadyState 失败 code=' + code
             this.emitState()
@@ -308,26 +411,86 @@ class Transport {
       this.runDiagnosis()
 
       // [ADAPTER] 兼容旧式事件监听（个别固件版本）
-      // ★ 空值守卫：interconnect 只在页面 setInterconnectModule() 注入后才有值，
-      //   纯 require 路径下它是 null，直接取 .on 会抛 TypeError，被外层 catch
-      //   吞成笼统的「初始化异常」，并连带跳过下面的主动探活与自动重试
-      //   （这两步是"首次发送才激活通道"的关键）。这里只加守卫、不换对象，
-      //   保持真机上原有的监听注册行为不变。
-      if (interconnect && typeof interconnect.on === 'function') {
+      // ★ 空值守卫 + 去重：避免多次重建实例时重复绑定回调。
+      if (!this._legacyMsgBound && interconnect && typeof interconnect.on === 'function') {
+        this._legacyMsgBound = true
         interconnect.on('message', (data) => this.handleIncoming(data))
       }
 
       // ★★ 主动探活发送（最关键的一步，见 startProbing 的说明）
-      this.startProbing()
-
+      //   「首次发送才激活通道」：一直不发，onopen 可能永远不触发，形成死锁，
+      //   故 init 末尾必须立刻发出第一帧 PING —— 本轮由恢复状态机单一入口承接。
       // ★ 自动重试重建实例：官方 demo 在 onShow() 里每次都重新 instance()，
       //   说明单次 instance() 并不保证拿到可用实例（互联服务可能晚于应用就绪）。
       //   我们原来 init() 幂等、只创建一次，一旦首次失败就永远卡在"连接中"。
-      this.startAutoRetry()
+      this.enterRecovering('init', { firstConnect: true })
     } catch (e) {
       logger.error('初始化 interconnect 异常', e)
       this.enterMock('初始化异常')
     }
+  }
+
+  /**
+   * ⑤ 恢复状态机的**唯一入口**（幂等 + 去重 + 冷却）。
+   *
+   * 设计要点（v0.3.1 本地优化，见手环端 spec B1/B4）：
+   *   - 同一批 N 个 fail 回调只累加 `_failCount`，**不重启定时器、不重建实例**，
+   *     否则一次粘包失败会叠加出 N 条重建链，把通道彻底打散；
+   *   - 非首次建连受 `COOLDOWN_MS`(3s) 冷却窗口约束，避免抖动期反复进出恢复态；
+   *   - 恢复动作固定为「先轻后重」：先 3s 一次 PING 探活，连续 3 次（≈9s）无 PONG
+   *     才升级为 `release(true)+init()` 重建实例；
+   *   - 本方法**刻意不写 `diag.msg`** —— 精确原因（如 `发送失败 args=[...]`）
+   *     已由 send/sendRaw/onclose 写入，这里覆盖只会让真正原因传不出来。
+   *
+   * @param {string} reason 触发原因，仅用于日志定位
+   * @param {{firstConnect?: boolean}} [opts] firstConnect=true 表示 init 首次建连
+   */
+  enterRecovering(reason, opts) {
+    const first = !!(opts && opts.firstConnect)
+    const now = Date.now()
+    // 已连上 / 模拟模式下无需恢复
+    if (this.mock || this.state === STATE.CONNECTED) {
+      return
+    }
+    if (this._recovering) {
+      this._failCount += 1
+      logger.warn('恢复中，仅累加失败计数 reason=' + reason + ' count=' + this._failCount)
+      return
+    }
+    if (!first && this.lastLostAt && now - this.lastLostAt < COOLDOWN_MS) {
+      logger.warn('冷却窗口内，跳过恢复 reason=' + reason)
+      return
+    }
+    this.lastLostAt = now
+    this._recovering = true
+    this._failCount = 1
+    this.phase = first ? 'connecting' : 'recovering'
+    this.probeCount = 0
+    this.retryCount = 0
+    this.noPongCount = 0
+    if (!first) {
+      // 首次建连保留 init 已置的 CONNECTING（连接页显示蓝字「连接中」）
+      this.state = STATE.DISCONNECTED
+    }
+    logger.log('进入恢复状态机 reason=' + reason + ' first=' + first)
+    this.stopHeartbeat()
+    this.emitState()
+    this.startProbing()
+    this.startAutoRetry()
+  }
+
+  /**
+   * 恢复期「诊断码 0」降级用：只发一帧 PING，**不置 CONNECTED**。
+   *
+   * ★ 为什么不能直接 markConnected：diagnosis() 只说明对端可达，不代表
+   *   上下行数据通道已通（历史 bug：手机端装了应用但手环没通时会假连接）。
+   *   恢复期一律以「收到 PONG」为唯一收敛判据。
+   */
+  triggerProbeOnce() {
+    if (this.mock || !this.conn) {
+      return
+    }
+    this.sendRaw(protocol.encode(protocol.CMD.PING, this.seq, ''))
   }
 
   /**
@@ -346,15 +509,12 @@ class Transport {
    */
   startProbing() {
     this.stopProbing()
-    let n = 0
     const shoot = () => {
       if (this.mock || !this.conn) {
-        return false
+        return   // 跳过本轮（重建瞬间 conn 为空），不停定时器
       }
-      n += 1
+      // ★ sendRaw：不分配 SEQ、不登记 pending（PING/PONG 特例）
       this.sendRaw(protocol.encode(protocol.CMD.PING, this.seq, ''))
-      logger.log('探活发送 #' + n)
-      return true
     }
     shoot() // 立刻先发一帧，不等任何连接确认
     this.probeTimer = setInterval(() => {
@@ -362,14 +522,17 @@ class Transport {
         this.stopProbing() // 已连上，交给常规 20s 心跳
         return
       }
-      if (n >= 20) {
+      this.probeCount += 1
+      this.noPongCount += 1
+      if (this.probeCount >= PROBE_MAX) {
         this.stopProbing()
-        this.diag.msg = '探活 20 次无回应'
+        this.diag.msg = '探活 20 次无回应，转 10s 保底探活'
         this.emitState()
+        this.startKeepAlive()   // ★ 达上限不彻底停
         return
       }
       shoot()
-    }, 3000)
+    }, PROBE_INTERVAL_MS)
   }
 
   stopProbing() {
@@ -421,30 +584,33 @@ class Transport {
    */
   startAutoRetry() {
     this.stopAutoRetry()
-    let n = 0
     this.autoRetryTimer = setInterval(() => {
       if (this.state === STATE.CONNECTED) {
         this.stopAutoRetry()
         return
       }
-      n += 1
-      if (n > 5) {
+      if (this.retryCount >= AUTO_RETRY_MAX) {
         this.stopAutoRetry()
-        this.diag.msg = '已重试 5 次仍未连上'
-        this.emitState()
+        this.startKeepAlive()
         return
       }
-      logger.log('自动重试：第 ' + n + ' 次重建互联实例')
-      this.diag.msg = '重试中 ' + n + '/5'
+      // ★ 先轻后重：连续 NO_PONG_ESCALATE 次（≈9s）无 PONG 才升级为重建实例
+      if (this.noPongCount < NO_PONG_ESCALATE) {
+        return
+      }
+      this.noPongCount = 0
+      this.retryCount += 1
+      this.diag.msg = '重建实例 ' + this.retryCount + '/' + AUTO_RETRY_MAX
       this.emitState()
       try {
-        // ★ 传 true：保留重试定时器。否则 release() 会把重试本身也停掉，只能重试一次。
+        // ★ 传 true：保留重试 / 探活定时器与恢复态。否则 release() 会把恢复定时器也停掉。
         this.release(true)
         this.init()
       } catch (e) {
-        logger.error('重试异常', e)
+        logger.error('重建异常', e)
       }
-    }, 3000)
+      // release(true) 保留定时器与恢复态；init() 内 enterRecovering 因 _recovering=true 被去重
+    }, RETRY_INTERVAL_MS)
   }
 
   stopAutoRetry() {
@@ -455,15 +621,82 @@ class Transport {
   }
 
   /**
+   * ⑤ 保底常驻探活：探活 20 次 / 重建 5 次都用尽后，降频到 10s 一帧 PING。
+   *
+   * ★ 为什么不能彻底停：彻底停掉就等于放弃，用户只能手动点「重新连接」；
+   *   而互联服务晚于应用就绪是常态，降频保活能在用户毫无感知的情况下自愈。
+   * ★ 已连上 / 模拟模式 / conn 为空时本帧跳过（不清定时器），与 startProbing 同口径。
+   */
+  startKeepAlive() {
+    if (this.keepAliveTimer || this.mock) {
+      return
+    }
+    this._keepAliveTicks = 0
+    logger.log('转入 10s 保底探活')
+    this.keepAliveTimer = setInterval(() => {
+      if (this.state === STATE.CONNECTED || this.mock) {
+        return
+      }
+      if (!this.conn || this._keepAliveTicks >= 3) {
+        this._keepAliveTicks = 0
+        logger.log('保底探活触发低频重建')
+        try {
+          this.release(true)
+          this.init()
+        } catch (e) {
+          logger.error('保底重建异常', e)
+        }
+        return
+      }
+      this._keepAliveTicks += 1
+      this.sendRaw(protocol.encode(protocol.CMD.PING, this.seq, ''))
+    }, KEEPALIVE_INTERVAL_MS)
+  }
+
+  stopKeepAlive() {
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer)
+      this.keepAliveTimer = null
+    }
+    this._keepAliveTicks = 0
+  }
+
+  _clearDiagTimer() {
+    if (this._diagTimer) {
+      clearTimeout(this._diagTimer)
+      this._diagTimer = null
+    }
+  }
+
+  /**
    * 释放资源
    * @param {boolean} [keepRetry=false] 为 true 时保留自动重试定时器（供 startAutoRetry 调用）
    */
   release(keepRetry) {
+    this._connGen += 1
+    this._clearDiagTimer()
     this.stopHeartbeat()
-    this.stopProbing()
     if (!keepRetry) {
+      // 人工兜底（reconnect / app.onDestroy）：四类定时器全停 + 清恢复态 + 清待决 pending
+      this.stopProbing()
       this.stopAutoRetry()
+      this.stopKeepAlive()
+      Object.keys(this.pending).forEach((k) => {
+        const entry = this.pending[k]
+        if (entry && typeof entry === 'object' && entry.timer) {
+          clearTimeout(entry.timer)
+        }
+      })
+      this.pending = {}
+      this._recovering = false
+      this.lastLostAt = 0
+      this._failCount = 0
+      this.probeCount = 0
+      this.retryCount = 0
+      this.noPongCount = 0
+      this.phase = 'idle'
     }
+    // keepRetry=true（恢复内部重建）：保留三类定时器与全部恢复态字段，只换 conn
     try {
       if (this.conn && typeof this.conn.release === 'function') {
         this.conn.release()
@@ -485,23 +718,28 @@ class Transport {
    * @param {string} cmd  protocol.CMD 中的指令字
    * @param {string} [arg] 参数
    * @param {Function} [cb] ACK 回调 (ok, arg)
+   * @param {number} [timeoutMs] 本指令 ACK 超时（显式优先；未传按指令字白名单取 5000 / 3000）
    * @returns {number} 本次使用的 seq
    */
-  send(cmd, arg, cb) {
+  send(cmd, arg, cb, timeoutMs) {
     this.seq += 1
     const seq = this.seq
     const frame = protocol.encode(cmd, seq, arg)
+    const t = resolveAckTimeout(cmd, timeoutMs)
 
+    // ⑥ 预留能力：调用点均不传 cb，if (cb) 恒假，超时定时器从未注册；
+    //    5000 / 3000 为设计意图值，非手环运行时门槛（本轮不新增 cb、不改 UI 文案）。
     if (cb) {
-      this.pending[seq] = cb
-      // 3s 未收到 ACK 视为超时
-      setTimeout(() => {
-        if (this.pending[seq]) {
-          const fn = this.pending[seq]
-          delete this.pending[seq]
-          fn(false, 'TIMEOUT')
+      const timer = setTimeout(() => {
+        const e = this.pending[seq]
+        if (!e) {
+          return
         }
-      }, 3000)
+        delete this.pending[seq]
+        const fn = typeof e === 'function' ? e : e.cb
+        fn(false, 'TIMEOUT')   // TIMEOUT 仅本地生成，不上线
+      }, t)
+      this.pending[seq] = { cb: cb, timeoutMs: t, timer: timer }
     }
 
     // ★ 仅当明确处于模拟模式、或连接实例尚未建立时才走模拟；
@@ -512,21 +750,23 @@ class Transport {
       return seq
     }
 
+    const gen = this._connGen
     try {
       this.conn.send({
         // ★ 与 sendRaw 一致：data 用对象包装（对齐 bandqq），不要直接传字符串
         data: { frame: frame },
         success: () => logger.log('[TX OK]', cmd, seq),
         fail: (...args) => {
+          if (gen !== this._connGen) return
           logger.warn('[TX FAIL]', cmd, seq, args)
           this.diag.msg = '发送失败 args=[' + dumpArgs(args) + ']'
-          this.onLinkLost()
+          this.onLinkLost('发送失败')
         }
       })
     } catch (e) {
       logger.error('发送异常', e)
       this.diag.msg = '发送异常 ' + (e && e.message ? e.message : String(e))
-      this.onLinkLost()
+      this.onLinkLost('发送异常')
     }
     return seq
   }
@@ -550,6 +790,7 @@ class Transport {
       logger.log('[MOCK TX]', String(frame).replace(protocol.EOL, ''))
       return false
     }
+    const gen = this._connGen
     try {
       this.conn.send({
         data: { frame: frame },
@@ -558,16 +799,17 @@ class Transport {
         //   说明签名可能是 fail(res) / fail(code) / fail(res, code) 之一。
         //   直接把全部参数 dump 到页面，避免再次靠猜。
         fail: (...args) => {
+          if (gen !== this._connGen) return
           logger.warn('[TX FAIL]', args)
           this.diag.msg = '发送失败 args=[' + dumpArgs(args) + ']'
-          this.onLinkLost()
+          this.onLinkLost('发送失败')
         }
       })
       return true
     } catch (e) {
       logger.error('发送异常', e)
       this.diag.msg = '发送异常 ' + (e && e.message ? e.message : String(e))
-      this.onLinkLost()
+      this.onLinkLost('发送异常')
       return false
     }
   }
@@ -600,11 +842,19 @@ class Transport {
       logger.log('[RX]', frame.cmd, frame.seq, frame.arg)
 
       if (frame.cmd === protocol.CMD.ACK) {
-        const fn = this.pending[frame.seq]
-        if (fn) {
+        const entry = this.pending[frame.seq]
+        if (entry) {
           delete this.pending[frame.seq]
-          fn(frame.arg === 'OK', frame.arg)
+          // ⑥ pending 结构已由「函数」改为 {cb, timeoutMs, timer}；此处兼容旧函数值
+          const fn = typeof entry === 'function' ? entry : entry.cb
+          if (entry && typeof entry === 'object' && entry.timer) {
+            clearTimeout(entry.timer)
+          }
+          if (typeof fn === 'function') {
+            fn(frame.arg === 'OK', frame.arg)
+          }
         }
+        // ★ 基线约束（B3 ④'）：ACK 到此为止，绝不透传 messageHandlers
         return
       }
       if (frame.cmd === protocol.CMD.PONG) {
@@ -647,21 +897,30 @@ class Transport {
       logger.warn('diagnosis 接口在本固件上不可用（conn 无 diagnosis 方法）')
       return
     }
+    const gen = this._connGen
     try {
       this.conn.diagnosis({
         timeout: 10000,
         success: (res) => {
+          if (gen !== this._connGen) return
           const code = res && res.status !== undefined ? res.status : res
           this.diag.code = String(code)
           this.diag.msg = '诊断码 ' + code
           logger.log('diagnosis 返回', code, JSON.stringify(res))
           // 诊断通过说明对端可达，顺手把状态拉起（并发握手帧让手机端确认）
           if (String(code) === '0') {
-            this.markConnected('diagnosis')
+            // ★ 恢复期不可直接置 CONNECTED：diagnosis 只说明对端可达，
+            //   不代表上下行数据通道已通；降级为「触发一轮探活」，由 PONG 决定收敛
+            if (this._recovering || this.phase === 'recovering') {
+              this.triggerProbeOnce()
+            } else {
+              this.markConnected('diagnosis')
+            }
           }
           this.emitState()
         },
         fail: (res, code) => {
+          if (gen !== this._connGen) return
           this.diag.code = String(code)
           this.diag.msg = '诊断失败 code=' + code
           logger.warn('diagnosis 失败 code=' + code, JSON.stringify(res))
@@ -688,15 +947,27 @@ class Transport {
     const was = this.state
     this.stopProbing()    // 探活已达成目的，交给常规心跳
     this.stopAutoRetry()  // 已连上，停止重建重试
+    this.stopKeepAlive()  // ★ 保底探活必须停，否则与 20s 心跳重复发包
     this.state = STATE.CONNECTED
     this.mock = false
     this.lastError = ''
+    // ★ 唯一收敛点：恢复态字段必须在此全部清零，否则 _recovering 会永久为 true，
+    //   下一次掉线的 enterRecovering 会被去重挡掉、再也不会恢复
+    this._recovering = false
+    this.phase = 'connected'
+    this.lastLostAt = 0
+    this._failCount = 0
+    this.probeCount = 0
+    this.retryCount = 0
+    this.noPongCount = 0
     this.startHeartbeat()
     this.emitState()
     if (was !== STATE.CONNECTED) {
       this.sendRaw(protocol.encode(protocol.CMD.PING, this.seq, ''))
       logger.log('标记已连接（' + source + '），已发出握手帧')
     }
+    // ② P4：连接收敛点之后的会话级同步钩子（如补发 CURSOR_OFF）
+    this.flushPostConnect()
   }
 
   startHeartbeat() {
@@ -716,22 +987,38 @@ class Transport {
     }
   }
 
-  onLinkLost() {
+  /**
+   * ⑤ 链路中断的薄壳入口：统一收敛到恢复状态机。
+   *
+   * ★ 本方法**只做「落状态 + 转交」**，不再自行停心跳 / 广播 ——
+   *   历史上「发一帧失败就标断开」会让一次粘包 fail 把好好的通道打断，
+   *   而 enterRecovering 有去重与冷却，能吸收掉抖动。
+   * ★★ 必须先自己把 state 从 CONNECTED 落下：enterRecovering 的
+   *   `state === CONNECTED → return` 守卫是给「迟到回调」用的，
+   *   真实掉线时 state 仍是 CONNECTED（只有 PONG / onopen 才会置位），
+   *   若直接转交，真实掉线会被当成迟到回调挡掉 —— 表现为「一直显示已连接、
+   *   永远不恢复」，这是比「卡连接中」更隐蔽的死法。
+   * ★ 精确原因（`发送失败 args=[...]` 等）由调用点先写入 diag.msg，这里不覆盖。
+   */
+  onLinkLost(reason) {
     this.state = STATE.DISCONNECTED
-    this.stopHeartbeat()
-    this.emitState()
+    this.enterRecovering(reason || '链路中断')
   }
 
   /**
    * 进入本地模拟模式
    */
   enterMock(reason) {
+    // ★ mock 全停：四类定时器及延迟诊断一个都不能留
+    this._clearDiagTimer()
     this.stopAutoRetry()
-    // mock 模式下探活 shoot() 直接返回、n 不递增，20 次上限永不触发，
-    // 不显式停掉的话这个 3s 定时器会一直空转
     this.stopProbing()
+    this.stopKeepAlive()
+    this.stopHeartbeat()
     this.mock = true
     this.state = STATE.DISCONNECTED
+    this.phase = 'mock'
+    this._recovering = false
     this.lastError = reason || ''
     logger.warn('进入本地模拟模式，原因：', reason)
     this.emitState()

@@ -71,6 +71,7 @@ class App : Application() {
      */
     fun switchTransport(mode: String) {
         prefs.transportMode = mode
+        transport.listener = null
         try {
             transport.stop()
         } catch (e: Exception) {

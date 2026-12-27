@@ -108,6 +108,14 @@
             android:layout_height="wrap_content"
             android:text="@string/sw_float_window" />
 
+        <!-- ② P1 两段 stroke 真拖拽开关：只写本地 Prefs.dragMode，不进 BR1 协议；
+             默认 legacy（600ms 直线）；API<26 由执行层自动回退 -->
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/sw_drag_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sw_drag_mode" />
+
         <!-- ============ 快捷启动应用 ============ -->
         <TextView
             android:layout_width="wrap_content"

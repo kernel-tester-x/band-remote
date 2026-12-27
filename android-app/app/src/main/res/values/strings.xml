@@ -38,6 +38,7 @@
     <string name="sw_mouse_mode">鼠标（指针）模式</string>
     <string name="sw_auto_start">开机自动启动保活服务</string>
     <string name="sw_float_window">显示悬浮窗状态提示</string>
+    <string name="sw_drag_mode">两段式真拖拽（实验性，Android 8.0+）</string>
 
     <!-- 悬浮窗 -->
     <string name="float_title">手环遥控</string>
