@@ -1,8 +1,8 @@
 {
   "package": "com.marvis.bandremote",
-  "name": "腕控",
-  "versionName": "1.0.8",
-  "versionCode": 8,
+  "name": "Band Remote",
+  "versionName": "1.0.9",
+  "versionCode": 9,
   "minPlatformVersion": 1000,
   "icon": "/common/logo_v2.png",
   "deviceTypeList": ["watch"],
@@ -16,14 +16,14 @@
   "router": {
     "entry": "pages/index",
     "pages": {
-      "pages/index": { "component": "index", "title": "连接" },
-      "pages/remote": { "component": "remote", "title": "遥控" }
+      "pages/index": { "component": "index", "title": "Connect" },
+      "pages/remote": { "component": "remote", "title": "Remote" }
     }
   },
   "display": {
     "backgroundColor": "#000000"
   },
   "config": {
-    "designWidth": 192
+    "designWidth": 212
   }
 }

@@ -1,15 +1,11 @@
 <template>
-  <!-- 遥控页：192×490 胶囊屏。同页两个视图：滑动操作区 / 功能菜单 -->
   <div class="page">
-
-    <!-- 顶部状态条：两个视图共用，随时可见链路状态 -->
     <div class="statusbar">
       <div class="dot" style="background-color: {{ stateColor }};"></div>
       <text class="status-text">{{ stateText }}</text>
       <text class="seq-text">#{{ lastSeq }}</text>
     </div>
 
-    <!-- 视图 1（默认）：滑动操作区 + 菜单入口 + 鼠标模式 -->
     <div if="{{!menuOpen}}" class="view-pad">
       <div id="gesturePad"
            class="gesture-pad"
@@ -17,8 +13,6 @@
            @touchmove="onTouchMove"
            @touchend="onTouchEnd"
            @touchcancel="onTouchCancel">
-        <!-- ② 拖拽位置预览：长按待命后显示。起点用十字准星（手指会挡住圆点，线能露出来），
-             终点用圆点，颜色表示「松手会发生什么」：绿=拖拽，红=原地松手会回桌面 -->
         <div if="{{ previewOn }}" class="pad-cross-v" style="left: {{ psx }}px; top: 0px; height: {{ pvH }}px;"></div>
         <div if="{{ previewOn }}" class="pad-cross-h" style="top: {{ psy }}px; left: 0px; width: {{ pvW }}px;"></div>
         <div if="{{ previewOn }}" class="pad-cross-dot" style="left: {{ psx }}px; top: {{ psy }}px;"></div>
@@ -30,37 +24,36 @@
       </div>
 
       <div class="btn wide menu-entry" @click="openMenu">
-        <text class="btn-text">功能菜单</text>
+        <text class="btn-text">Controls Menu</text>
       </div>
 
       <div class="btn wide secondary" @click="toggleCursor">
-        <text class="btn-text">{{ cursorOn ? '关闭鼠标模式' : '开启鼠标模式' }}</text>
+        <text class="btn-text">{{ cursorOn ? 'Mouse Mode: ON' : 'Mouse Mode: OFF' }}</text>
       </div>
     </div>
+
     <div else class="view-menu">
-      <!-- 视图 2：全屏功能菜单，只放 6 个指令按钮 + 回到滑动区 -->
       <div class="menu-row">
-        <div class="btn menu-cell" @click="send('BACK')"><text class="menu-cell-text">返回</text></div>
-        <div class="btn menu-cell" @click="send('HOME')"><text class="menu-cell-text">桌面</text></div>
+        <div class="btn menu-cell" @click="send('BACK')"><text class="menu-cell-text">Back</text></div>
+        <div class="btn menu-cell" @click="send('HOME')"><text class="menu-cell-text">Home</text></div>
       </div>
       <div class="menu-row">
-        <div class="btn menu-cell" @click="send('RECENTS')"><text class="menu-cell-text">多任务</text></div>
-        <div class="btn menu-cell" @click="send('LOCK')"><text class="menu-cell-text">锁屏</text></div>
+        <div class="btn menu-cell" @click="send('RECENTS')"><text class="menu-cell-text">Apps</text></div>
+        <div class="btn menu-cell" @click="send('LOCK')"><text class="menu-cell-text">Lock</text></div>
       </div>
       <div class="menu-row">
-        <div class="btn menu-cell" @click="send('VOLUME_UP')"><text class="menu-cell-text">音量+</text></div>
-        <div class="btn menu-cell" @click="send('VOLUME_DOWN')"><text class="menu-cell-text">音量-</text></div>
+        <div class="btn menu-cell" @click="send('VOLUME_UP')"><text class="menu-cell-text">Vol +</text></div>
+        <div class="btn menu-cell" @click="send('VOLUME_DOWN')"><text class="menu-cell-text">Vol -</text></div>
       </div>
 
       <div class="btn wide secondary back-pad" @click="closeMenu">
-        <text class="back-pad-text">‹ 回到滑动区</text>
+        <text class="back-pad-text">&lt; Touchpad</text>
       </div>
 
       <div class="btn wide secondary exit-remote" @click="exitRemote">
-        <text class="exit-remote-text">返回连接页</text>
+        <text class="exit-remote-text">Exit to Status</text>
       </div>
     </div>
-
   </div>
 </template>
 
@@ -72,28 +65,14 @@ import logger from '../../common/logger'
 import interconnect from '@system.interconnect'
 import router from '@system.router'
 
-// ★ 遥控页通过 onBackPress() 拦截系统右滑返回（防止手势区右滑误退页），
-//   回连接页改由「功能菜单 -> 返回连接页」显式触发 router.back()。
-
-// 手势区矩形兜底值：取不到精确布局时使用（与 <style> 中手势区定位保持一致）
-const PAD_FALLBACK_RECT = { left: 10, top: 72, width: 172, height: 306 }
-
-// 长按进入「拖拽待命」的时长（ms）：与 gesture.js 同源，消除两处硬编码漂移（恒等 800）
+const PAD_FALLBACK_RECT = { left: 10, top: 74, width: 192, height: 332 }
 const DRAG_ARM_MS = LONG_PRESS_DURATION
-
-// 松手时的「起止点距离」分流阈值（px）：≥ 此值下发 DRAG，< 此值下发 HOME（回桌面）。
-// ★ 唯一来源：handleDrag() 与位置预览的终点配色都用它，不要再出现第二个 24。
 const DRAG_MIN_DIST = 24
-
-// CURSOR_ON 的「临时预览」ARG：手机端据此只显示指针、不改 prefs.mouseMode（向后兼容扩展）
 const CURSOR_PREVIEW_ARG = 'preview'
-
-// 拖拽实时预览发帧节流与布局重试阈值
 const PREVIEW_MOVE_MIN_INTERVAL_MS = 50
 const PREVIEW_MOVE_MIN_DIST = 2
 const PAD_RECT_MAX_RETRY = 3
 
-// 方向 -> 指示箭头
 const ARROW_MAP = {
   SWIPE_UP: '↑',
   SWIPE_DOWN: '↓',
@@ -105,30 +84,22 @@ const ARROW_MAP = {
 
 export default {
   data: {
-    stateText: '未连接',
+    stateText: 'Offline',
     stateColor: '#8a8a8a',
     arrow: '↕',
-    gestureLabel: '待操作',
+    gestureLabel: 'Ready',
     lastSeq: 0,
     cursorOn: false,
-    // 当前视图：false=滑动操作区，true=功能菜单（同页 if/else 切换，不新增页面）
     menuOpen: false,
-    // 手势区底部提示（随鼠标模式切换文案）
-    padTip: '滑动翻页 · 点按选位置 · 长按拖动',
-    // 手势区矩形缓存（用于把触点换算成 0~1 归一化坐标）
+    padTip: 'Swipe · Tap · Hold to drag',
     padRect: null,
-    // ② 拖拽位置预览：手环上手势区的十字准星 + 手机屏幕上的指针（两条通道同时给）
-    //   previewOn=true 时在手势区画出「起点十字准星」，pex/pey 为「终点圆点」。
-    //   起点固定不可改（在 onTouchStart 锁定），所以准星用的是按下点。
     previewOn: false,
     psx: 0,
     psy: 0,
     pex: 0,
     pey: 0,
-    // 预览用尺寸：绝对定位的十字线需要显式像素长度，不依赖百分比
     pvW: 0,
     pvH: 0,
-    // 终点相对起点是否已达 DRAG 阈值（≥DRAG_MIN_DIST）：决定松手会走 DRAG 还是 HOME
     endOk: false,
     endWarn: false
   },
@@ -137,16 +108,12 @@ export default {
     this.detector = new GestureDetector()
     this._offState = transport.onStateChange(() => this.refreshState())
     this._offMessage = transport.onMessage((frame) => {
-      // 手机端回传日志 / 状态
       this.gestureLabel = frame && frame.text ? frame.text : ''
     })
-    // ③ 矩形缓存状态：一次页面生命周期内最多取一次有效精确布局
     this._padRectResolved = false
     this._padRectPending = false
     this._padRectRetry = 0
-    // ② P4：会话级幂等标志，避免恢复期反复重连重复下发 CURSOR_OFF
     this._cursorOffSent = false
-    // ② 拖拽预览指针是否正被本次手势占用（非鼠标模式，仅预览期间为 true）
     this._cursorPreviewOn = false
     this._lastPreviewAt = 0
     this._lastPreviewX = 0
@@ -162,27 +129,22 @@ export default {
 
   onShow() {
     this.refreshState()
-    // 页面重新可见 / 旋转后布局可能变化，作废旧缓存重取
     this._invalidatePadRect()
     this.syncPadRect()
   },
 
-  /** 与首页一致：模块注入 + 建连推迟到 onReady（init 幂等，首页已建好则直接复用） */
   onReady() {
     setInterconnectModule(interconnect)
     transport.init()
     this.refreshState()
-    // 页面重建后 DOM 全新，作废旧矩形缓存重取（CURSOR_OFF 补发已移到 onConnected 钩子）
     this._invalidatePadRect()
     this.syncPadRect()
   },
 
   onDestroy() {
     this._clearPressTimer()
-    // 页面销毁时必须收掉预览指针，否则会残留在手机屏幕上
     this._stopCursorPreview()
     this.detector.reset()
-    // 注销单例上的三个回调，避免页面反复进出后回调累积、写已销毁页面
     if (this._offState) {
       this._offState()
       this._offState = null
@@ -198,33 +160,26 @@ export default {
   },
 
   refreshState() {
-    this.stateText = transport.getStateText()
+    this.stateText = transport.isOnline() ? 'Connected' : (transport.mock ? 'Demo' : 'Offline')
     this.stateColor = transport.isOnline() ? '#22c55e' : (transport.mock ? '#ffb300' : '#8a8a8a')
   },
 
-  // ---------------- 触摸事件 ----------------
-
   onTouchStart(e) {
-    // 布局可能随页面切换 / 旋转变化，动作开始前刷新一次手势区矩形
     this.syncPadRect()
     const p = this.point(e)
     this.detector.onStart(p.x, p.y)
     this._startPoint = p
     this._dragArmed = false
     this._clearPressTimer()
-    this._clearPreview()   // ② 每趟手势先清掉上一次的预览残留
-    // 仅在默认（非指针）模式启用长按拖拽：到时手指仍按着即进入「拖拽待命」，
-    // 抬指时用起止点下发一次 DRAG。鼠标模式的原有行为完全不变。
+    this._clearPreview()
     if (!this.cursorOn) {
       this._pressTimer = setTimeout(() => {
-        // ★ 仅当手势仍在进行且未进菜单/鼠标模式/未锁滑动意图时才进入拖拽待命
         if (!this.detector.tracking || this.cursorOn || this.menuOpen || this.detector.isSwipeIntent()) {
           return
         }
         this._dragArmed = true
         this.arrow = '✥'
-        this.gestureLabel = '拖拽待命 · 移动后松手'
-        // ② 起点已锁定（onTouchStart 定下，本趟不可改），在此画出「按在哪」
+        this.gestureLabel = 'Drag Armed'
         this._showPreview(p)
       }, DRAG_ARM_MS)
     }
@@ -233,17 +188,14 @@ export default {
   onTouchMove(e) {
     const p = this.point(e)
     this.detector.onMove(p.x, p.y)
-    // ① P3 直接修复点：非鼠标模式下已锁定滑动意图 → 取消长按待命（纯 UI，不参与裁决）
     if (!this.cursorOn && this.detector.isSwipeIntent()) {
       this._clearPressTimer()
       this._dragArmed = false
       this._clearPreview()
     }
-    // ② 拖拽待命后实时更新终点圆点与它的颜色（绿=够远会拖，红=松手会回桌面）
     if (this._dragArmed) {
       this._updatePreviewEnd(p)
     }
-    // 鼠标模式：把「自上次上报以来的增量位移」实时推给手机，驱动屏幕指针
     if (this.cursorOn) {
       this.reportCursorMove()
     }
@@ -255,15 +207,10 @@ export default {
     this._clearPressTimer()
     if (this.cursorOn) {
       this._clearPreview()
-      // 鼠标模式：点按 -> 在指针当前位置单击；其余手势不下发，避免与指针移动互相干扰
       this.handleCursorGesture(r)
       return
     }
-    // ① 指令裁决统一走 detector.onEnd() 结果（_dragArmed 降级为纯 UI 提示，不再抢先下发）
-    // 把触点一并交给指令层，用于 CLICK 归一化坐标换算
     this.handleGesture(r, p)
-    // ★ 顺序有讲究：先下发（DRAG 带起止点），再收预览指针。
-    //   反过来的话指针会在 DRAG 提交前消失，观感变成「点先没了、然后屏幕才动」。
     this._clearPreview()
   },
 
@@ -274,67 +221,39 @@ export default {
     this.detector.reset()
   },
 
-  /**
-   * 鼠标模式位移上报。
-   *
-   * 上报「自上次上报以来的增量」（单位：手环手势区像素），而不是「自按下起的累计位移」：
-   * 后者会让同一段位移被反复叠加，指针飞走。
-   * 增量按整数像素发送，不足 1px 的余量保留到下一次，既保证位移不丢，也天然抑制了
-   * 手指静止时的高频空帧。
-   */
   reportCursorMove() {
     const d = this.detector.getPendingDelta()
     const dx = Math.trunc(d.dx)
     const dy = Math.trunc(d.dy)
-    if (dx === 0 && dy === 0) {
-      return
-    }
+    if (dx === 0 && dy === 0) return
     this.lastSeq = transport.send(protocol.CMD.CURSOR_MOVE, protocol.encodeDelta(dx, dy))
     this.detector.advanceReported(dx, dy)
     this.arrow = '✛'
-    this.gestureLabel = '指针 ' + dx + ',' + dy
+    this.gestureLabel = 'Cursor ' + dx + ',' + dy
   },
 
-  /**
-   * 鼠标模式手势处理：点按 = 在手机屏幕指针当前位置单击（ARG 留空），
-   * 长按 / 滑动不产生导航指令（滑动已用于移动指针）。
-   */
   handleCursorGesture(r) {
-    if (!r || r.type === 'NONE') {
-      return
-    }
+    if (!r || r.type === 'NONE') return
     if (r.type === 'TAP') {
       this.arrow = ARROW_MAP.TAP
-      this.gestureLabel = protocol.CMD_TEXT[protocol.CMD.CLICK] + '（指针处）'
+      this.gestureLabel = 'Click Cursor'
       this.lastSeq = transport.send(protocol.CMD.CLICK, '')
       return
     }
     if (r.type === 'LONG_PRESS') {
       this.arrow = ARROW_MAP.LONG_PRESS
-      this.gestureLabel = '鼠标模式：长按不下发'
+      this.gestureLabel = 'Mouse: Hold Ignored'
     }
   },
 
-  /**
-   * 统一取第一个触点的坐标
-   */
   point(e) {
     const t = (e && e.touches && e.touches.length)
       ? e.touches[0]
       : ((e && e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : null)
-    if (!t) {
-      return { x: 0, y: 0 }
-    }
+    if (!t) return { x: 0, y: 0 }
     return { x: t.clientX, y: t.clientY }
   },
 
-  /**
-   * 缓存手势区矩形。
-   * 手势区被视作手机屏幕的「等比缩略图」，触点换算成 0~1 比例后发给手机，
-   * 由手机端按真实屏幕尺寸与旋转换算为像素。优先取精确布局，取不到用估算值兜底。
-   * ★ ③ 本轮加缓存：一次页面生命周期内最多取一次 getBoundingClientRect()，
-   *   除非失效点（onShow / onReady / openMenu / closeMenu）主动调用 _invalidatePadRect()。
-   */
   _invalidatePadRect() {
     this.padRect = null
     this._padRectResolved = false
@@ -343,64 +262,41 @@ export default {
   },
 
   syncPadRect() {
-    if (this._padRectResolved || this._padRectPending) {
-      return   // ★ 缓存命中：不再重复 getBoundingClientRect()
-    }
+    if (this._padRectResolved || this._padRectPending) return
     this._padRectPending = true
-    this.padRect = this.padRect || PAD_FALLBACK_RECT   // ★ 兜底保留，立即可用
+    this.padRect = this.padRect || PAD_FALLBACK_RECT
     try {
       const el = this.$element('gesturePad')
       if (!el || typeof el.getBoundingClientRect !== 'function') {
         this._padRectRetry += 1
-        if (this._padRectRetry >= PAD_RECT_MAX_RETRY) {
-          this._padRectResolved = true
-        }
+        if (this._padRectRetry >= PAD_RECT_MAX_RETRY) this._padRectResolved = true
         this._padRectPending = false
         return
       }
       el.getBoundingClientRect({
         success: (rect) => {
           if (rect && rect.width > 0 && rect.height > 0) {
-            this.padRect = {
-              left: rect.left,
-              top: rect.top,
-              width: rect.width,
-              height: rect.height
-            }
+            this.padRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
             this._padRectResolved = true
-            logger.log('手势区矩形已更新', JSON.stringify(this.padRect))
           } else {
             this._padRectRetry += 1
-            if (this._padRectRetry >= PAD_RECT_MAX_RETRY) {
-              this._padRectResolved = true
-            }
+            if (this._padRectRetry >= PAD_RECT_MAX_RETRY) this._padRectResolved = true
           }
           this._padRectPending = false
         },
-        fail: (data, code) => {
-          logger.log('取手势区矩形失败，沿用估算值', code)
+        fail: () => {
           this._padRectRetry += 1
-          if (this._padRectRetry >= PAD_RECT_MAX_RETRY) {
-            this._padRectResolved = true
-          }
+          if (this._padRectRetry >= PAD_RECT_MAX_RETRY) this._padRectResolved = true
           this._padRectPending = false
         }
       })
     } catch (err) {
-      logger.log('取手势区矩形异常，沿用估算值', err)
       this._padRectRetry += 1
-      if (this._padRectRetry >= PAD_RECT_MAX_RETRY) {
-        this._padRectResolved = true
-      }
+      if (this._padRectRetry >= PAD_RECT_MAX_RETRY) this._padRectResolved = true
       this._padRectPending = false
     }
   },
 
-  /**
-   * 触点 -> 归一化坐标参数
-   * nx = (x - padLeft) / padWidth，ny = (y - padTop) / padHeight（自动裁剪到 0~1）
-   * @returns {string} 形如 "n:0.512300,0.412300"
-   */
   toNormalizedPoint(p) {
     const rect = this.padRect || PAD_FALLBACK_RECT
     const nx = ((p && p.x ? p.x : 0) - rect.left) / rect.width
@@ -413,7 +309,6 @@ export default {
     return protocol.encodeNormalizedPoint(n[0], n[1])
   },
 
-  /** 清掉长按定时器，避免页面销毁后回调写已销毁实例 */
   _clearPressTimer() {
     if (this._pressTimer) {
       clearTimeout(this._pressTimer)
@@ -421,7 +316,6 @@ export default {
     }
   },
 
-  /** 触点 -> 手势区内的局部像素坐标（供位置预览的绝对定位使用） */
   _padLocal(p) {
     const rect = this.padRect || PAD_FALLBACK_RECT
     return {
@@ -432,7 +326,6 @@ export default {
     }
   },
 
-  /** 清掉拖拽位置预览；若手机端指针正因预览显示，一并收掉（只隐藏，不改鼠标模式设置） */
   _clearPreview() {
     this.previewOn = false
     this.endOk = false
@@ -440,38 +333,21 @@ export default {
     this._stopCursorPreview()
   },
 
-  /**
-   * 开始手机端指针预览：先让指针出现，再定位到起点。
-   * ★ 这才是用户真正能看见的反馈 —— 操作时眼睛在手机屏幕上，不在手环上。
-   * ★ 手机端缺悬浮窗权限时 send 会失败，但手环侧不感知也不报错：预览是增强，不是前置条件。
-   */
   _startCursorPreview(p) {
     this._cursorPreviewOn = true
     this.lastSeq = transport.send(protocol.CMD.CURSOR_ON, CURSOR_PREVIEW_ARG)
     this._updateCursorPreview(p, true)
   },
 
-  /**
-   * 把手机上的指针移到触点位置。
-   * ★ ARG 用归一化绝对坐标（n:nx,ny），与 DRAG 的起止点同一换算口径，
-   *   保证「指针停的地方」就是「拖拽开始的地方」，预览不说谎。
-   * ★ 非首帧按时间间隔与像素阈值轻量节流，防止拖动期间低带宽通道积压。
-   */
   _updateCursorPreview(p, force) {
-    if (!this._cursorPreviewOn) {
-      return
-    }
+    if (!this._cursorPreviewOn) return
     const now = Date.now()
     const px = (p && typeof p.x === 'number') ? p.x : 0
     const py = (p && typeof p.y === 'number') ? p.y : 0
     if (!force) {
-      if (now - this._lastPreviewAt < PREVIEW_MOVE_MIN_INTERVAL_MS) {
-        return
-      }
+      if (now - this._lastPreviewAt < PREVIEW_MOVE_MIN_INTERVAL_MS) return
       if (Math.abs(px - this._lastPreviewX) < PREVIEW_MOVE_MIN_DIST &&
-          Math.abs(py - this._lastPreviewY) < PREVIEW_MOVE_MIN_DIST) {
-        return
-      }
+          Math.abs(py - this._lastPreviewY) < PREVIEW_MOVE_MIN_DIST) return
     }
     this._lastPreviewAt = now
     this._lastPreviewX = px
@@ -480,20 +356,12 @@ export default {
     transport.send(protocol.CMD.CURSOR_MOVE, protocol.encodeNormalizedPoint(n[0], n[1]))
   },
 
-  /** 收掉手机端预览指针（幂等；任何退出路径都必须调用，否则指针会残留在屏幕上） */
   _stopCursorPreview() {
-    if (!this._cursorPreviewOn) {
-      return
-    }
+    if (!this._cursorPreviewOn) return
     this._cursorPreviewOn = false
     transport.send(protocol.CMD.CURSOR_OFF, '')
   },
 
-  /**
-   * 画出起点预览（长按待命那一刻调用）。
-   * ★ 起点在本趟手势内**不可改**：它由 onTouchStart 定下，这里只负责显示。
-   * ★ 刚待命时位移为 0，此时松手会走 HOME（回桌面），所以终点先给警示色。
-   */
   _showPreview(p) {
     const q = this._padLocal(p)
     this.psx = q.x
@@ -505,15 +373,11 @@ export default {
     this.previewOn = true
     this.endOk = false
     this.endWarn = true
-    // ★ 手机端同时显示指针并钉到起点 —— 这是用户实际会看的那个屏幕
     this._startCursorPreview(p)
   },
 
-  /** 更新终点预览：颜色直接表达「松手会发生什么」，与 handleDrag 的阈值同源 */
   _updatePreviewEnd(p) {
-    if (!this.previewOn) {
-      return
-    }
+    if (!this.previewOn) return
     const q = this._padLocal(p)
     this.pex = q.x
     this.pey = q.y
@@ -522,76 +386,51 @@ export default {
     const far = Math.sqrt(dx * dx + dy * dy) >= DRAG_MIN_DIST
     this.endOk = far
     this.endWarn = !far
-    // 手机上的指针跟着手指走：拖动过程中「往哪去」实时可见
     this._updateCursorPreview(p)
   },
 
-  /**
-   * 长按拖拽：起止点都换算成归一化坐标后一次下发。
-   * 原地未移动时保持原来的「长按 -> 返回桌面」语义。
-   */
   handleDrag(p1, p2) {
     const dx = (p2 && p2.x ? p2.x : 0) - (p1 && p1.x ? p1.x : 0)
     const dy = (p2 && p2.y ? p2.y : 0) - (p1 && p1.y ? p1.y : 0)
     if (Math.sqrt(dx * dx + dy * dy) < DRAG_MIN_DIST) {
       this.arrow = ARROW_MAP.LONG_PRESS
-      this.gestureLabel = protocol.CMD_TEXT[protocol.CMD.HOME] || '返回桌面'
+      this.gestureLabel = protocol.CMD_TEXT[protocol.CMD.HOME] || 'Home'
       this.lastSeq = transport.send(protocol.CMD.HOME, '')
       return
     }
     const arg = protocol.encodeDragArg(this.toNormalizedPoint(p1), this.toNormalizedPoint(p2))
     this.arrow = '✥'
-    this.gestureLabel = protocol.CMD_TEXT[protocol.CMD.DRAG] || '拖拽'
-    // ⑥ 显式 5000ms（第 3 参 cb 恒为 undefined：预留能力，运行时不登记 pending）
+    this.gestureLabel = protocol.CMD_TEXT[protocol.CMD.DRAG] || 'Drag'
     this.lastSeq = transport.send(protocol.CMD.DRAG, arg, undefined, ACK_TIMEOUT_MS_GESTURE)
-    logger.log('拖拽', arg, 'seq=', this.lastSeq)
   },
 
-  // ---------------- 手势 -> 指令 ----------------
-
   handleGesture(r, p) {
-    if (!r || r.type === 'NONE') {
-      return
-    }
+    if (!r || r.type === 'NONE') return
     this.arrow = ARROW_MAP[r.type] || '↕'
 
     let cmd = ''
     let arg = ''
-    // 手势类型名与指令字一致（SWIPE_UP 等），直接作为 cmd 下发
     if (r.type.indexOf('SWIPE_') === 0) {
       cmd = r.type
-      if (r.type === 'SWIPE_RIGHT') {
-        this._lastRightSwipeTs = Date.now()
-      }
+      if (r.type === 'SWIPE_RIGHT') this._lastRightSwipeTs = Date.now()
     } else if (r.type === 'TAP') {
       cmd = protocol.CMD.CLICK
-      // 归一化坐标（0~1，6 位小数）；长按同样落在触点位置，手机端按屏幕尺寸换算
       arg = this.toNormalizedArg(p || { x: 0, y: 0 })
     } else if (r.type === 'LONG_PRESS' && r.armed) {
-      // ① armed 长按：交由 handleDrag 按既有 <24 分流 DRAG / HOME
       return this.handleDrag(r.startPoint, r.endPoint)
     } else if (r.type === 'LONG_PRESS') {
       cmd = protocol.CMD.HOME
     }
 
-    if (!cmd) {
-      return
-    }
-
+    if (!cmd) return
     this.gestureLabel = protocol.CMD_TEXT[cmd] || cmd
-    // ⑥ 手势类指令字显式 5000ms，其余（HOME）走默认 3000；第 3 参 cb 恒为 undefined
     const seq = transport.send(cmd, arg, undefined, GESTURE_LONG_ACK[cmd] ? ACK_TIMEOUT_MS_GESTURE : undefined)
     this.lastSeq = seq
-    logger.log('手势', r.type, '->', cmd, arg, 'seq=', seq)
   },
-
-  // ---------------- 按钮 ----------------
 
   send(name) {
     const cmd = protocol.CMD[name]
-    if (!cmd) {
-      return
-    }
+    if (!cmd) return
     this.gestureLabel = protocol.CMD_TEXT[cmd] || cmd
     this.arrow = ARROW_MAP[name] || '●'
     this.lastSeq = transport.send(cmd, '')
@@ -600,22 +439,15 @@ export default {
   toggleCursor() {
     this._clearPressTimer()
     this._dragArmed = false
-    this._clearPreview()   // ② 切模式时清掉拖拽预览，避免残留
+    this._clearPreview()
     this.cursorOn = !this.cursorOn
     const cmd = this.cursorOn ? protocol.CMD.CURSOR_ON : protocol.CMD.CURSOR_OFF
     this.lastSeq = transport.send(cmd, '')
     this.arrow = this.cursorOn ? '✛' : '↕'
-    this.padTip = this.cursorOn ? '滑动移指针 · 点按单击' : '滑动翻页 · 点按选位置 · 长按拖动'
+    this.padTip = this.cursorOn ? 'Slide to move · Tap to click' : 'Swipe · Tap · Hold to drag'
     this.gestureLabel = protocol.CMD_TEXT[cmd] || cmd
-    logger.log('鼠标模式', this.cursorOn ? 'ON' : 'OFF')
   },
 
-  /**
-   * 打开功能菜单（同页视图切换）。
-   * ★ 不新增页面：transport 是单例，切视图不会断开互联通道；
-   *   菜单页右滑仍由系统直接返回连接页，所以不需要「返回连接页」按钮。
-   * ★ 点击菜单里的功能后不自动回滑动区，方便连点（如连续调音量）。
-   */
   openMenu() {
     this._clearPressTimer()
     this._dragArmed = false
@@ -623,26 +455,12 @@ export default {
     this.menuOpen = true
   },
 
-  /**
-   * 回到滑动操作区。
-   * ★ if 指令会销毁并重建手势区 DOM，之前缓存的矩形已失效，必须标记为「未解析」，
-   *   交给 onTouchStart 里的 syncPadRect() 懒取 —— 视图刚切回来时元素可能还不存在，
-   *   直接同步取会失败并把兜底值钉成「已解析」，此后一整趟页面生命周期都用兜底矩形，
-   *   拖拽坐标与位置预览会整体偏移。
-   */
   closeMenu() {
     this.menuOpen = false
     this._invalidatePadRect()
     this._clearPreview()
   },
 
-  /**
-   * 拦截手环系统右滑返回：
-   * - 菜单页：收起菜单回到滑动区；
-   * - 滑动区非鼠标模式：补发 SWIPE_RIGHT（350ms 防重），让左边缘起手右滑也稳稳翻页；
-   * - 滑动区鼠标模式：静默拦截，防止移指针时误退页。
-   * 始终 return true，退出遥控页统一走「功能菜单 -> 返回连接页」。
-   */
   onBackPress() {
     if (this.menuOpen) {
       this.closeMenu()
@@ -655,11 +473,8 @@ export default {
     if (!this.cursorOn) {
       const now = Date.now()
       if (now - (this._lastRightSwipeTs || 0) > 350) {
-        logger.log('onBackPress 拦截右滑返回 -> 转为 SWIPE_RIGHT')
         this.handleGesture({ type: 'SWIPE_RIGHT' })
       }
-    } else {
-      logger.log('onBackPress 鼠标模式拦截右滑返回')
     }
     return true
   },
@@ -675,33 +490,33 @@ export default {
 
 <style>
 .page {
-  width: 192px;
-  height: 490px;
+  width: 212px;
+  height: 520px;
   flex-direction: column;
   background-color: #000000;
-  padding-top: 44px;
-  padding-bottom: 14px;
+  padding-top: 46px;
+  padding-bottom: 16px;
   padding-left: 10px;
   padding-right: 10px;
 }
 
 .statusbar {
-  width: 172px;
-  height: 20px;
+  width: 192px;
+  height: 22px;
   flex-direction: row;
   align-items: center;
   margin-bottom: 8px;
 }
 
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 4px;
   margin-right: 6px;
 }
 
 .status-text {
-  font-size: 11px;
+  font-size: 12px;
   color: #aaaaaa;
   flex: 1;
 }
@@ -712,37 +527,34 @@ export default {
 }
 
 .gesture-pad {
-  width: 172px;
+  width: 192px;
   flex: 1;
-  position: relative;   /* ② 位置预览的绝对定位参照 */
+  position: relative;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   background-color: #101010;
-  border-radius: 18px;
+  border-radius: 20px;
   margin-bottom: 10px;
 }
 
 .gesture-arrow {
-  font-size: 40px;
+  font-size: 42px;
   color: #4f8ef7;
 }
 
 .gesture-label {
-  font-size: 14px;
+  font-size: 15px;
   color: #ffffff;
   margin-top: 6px;
 }
 
 .gesture-tip {
-  font-size: 9px;
-  color: #4d4d4d;
+  font-size: 10px;
+  color: #666666;
   margin-top: 8px;
 }
 
-/* ---- ② 拖拽位置预览（纯 UI，不参与判定、不下发任何帧）---- */
-
-/* 起点十字准星：手指会挡住圆点，用贯穿手势区的细线标出「按在哪」 */
 .pad-cross-v {
   position: absolute;
   width: 1px;
@@ -755,7 +567,6 @@ export default {
   background-color: #3a6bd0;
 }
 
-/* 起点中心点：白色小圆，精确落在按下位置 */
 .pad-cross-dot {
   position: absolute;
   width: 6px;
@@ -766,7 +577,6 @@ export default {
   background-color: #ffffff;
 }
 
-/* 终点圆点：绿=已过 DRAG 阈值（松手会拖拽），红=松手会回桌面 */
 .pad-dot-ok {
   position: absolute;
   width: 10px;
@@ -787,47 +597,32 @@ export default {
   background-color: #ef4444;
 }
 
-.btn-row {
-  width: 172px;
-  height: 40px;
-  flex-direction: row;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
 .btn {
   justify-content: center;
   align-items: center;
   background-color: #1c1c1c;
-  border-radius: 10px;
-}
-
-.small {
-  width: 52px;
-  height: 40px;
+  border-radius: 12px;
 }
 
 .wide {
-  width: 172px;
-  height: 40px;
+  width: 192px;
+  height: 44px;
   background-color: #17255c;
 }
 
 .btn-text {
-  font-size: 12px;
-  color: #dddddd;
+  font-size: 13px;
+  color: #eeeeee;
 }
 
-/* ---- 同页双视图 ---- */
-
 .view-pad {
-  width: 172px;
+  width: 192px;
   flex: 1;
   flex-direction: column;
 }
 
 .view-menu {
-  width: 172px;
+  width: 192px;
   flex: 1;
   flex-direction: column;
   justify-content: center;
@@ -837,44 +632,40 @@ export default {
   margin-bottom: 8px;
 }
 
-/* 2 列 × 3 行：172px 宽，每格 82px；格高按真机可读性放大到接近占满菜单区 */
 .menu-row {
-  width: 172px;
-  height: 86px;
+  width: 192px;
+  height: 90px;
   flex-direction: row;
   justify-content: space-between;
   margin-bottom: 8px;
 }
 
 .menu-cell {
-  width: 82px;
-  height: 86px;
+  width: 92px;
+  height: 90px;
 }
 
-/* 菜单 6 个指令按钮：单独成类，不复用全局 .btn-text，避免误伤主页两个入口 */
 .menu-cell-text {
   font-size: 20px;
   color: #ffffff;
 }
 
-/* 回到滑动区：比 6 个指令按钮略小，保持主次区分 */
 .back-pad-text {
   font-size: 16px;
   color: #dddddd;
 }
 
-/* 次要按钮（鼠标模式、回到滑动区）与蓝色主按钮区分 */
 .secondary {
   background-color: #1c1c1c;
 }
 
 .back-pad {
-  height: 44px;
+  height: 46px;
   margin-top: 8px;
 }
 
 .exit-remote {
-  height: 40px;
+  height: 42px;
   margin-top: 8px;
   background-color: #261616;
 }
