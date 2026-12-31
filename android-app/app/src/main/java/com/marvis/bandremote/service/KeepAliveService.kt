@@ -18,22 +18,12 @@ import com.marvis.bandremote.MainActivity
 import com.marvis.bandremote.R
 import com.marvis.bandremote.ui.FloatingStatusWindow
 
-/**
- * ============================================================
- *  前台服务 —— 链路保活 + 悬浮窗状态提示
- * ============================================================
- *
- *  说明：
- *    - 前台服务保证进程常驻，长时间等待手环指令不被系统回收；
- *    - 启动时同步拉起传输通道与悬浮窗；
- *    - 通知点击可回到主界面。
- */
 class KeepAliveService : Service() {
 
     companion object {
         private const val TAG = "KeepAliveService"
         private const val CHANNEL_ID = "band_remote_link"
-        private const val CHANNEL_NAME = "手环遥控链路"
+        private const val CHANNEL_NAME = "Band Remote Link"
         private const val NOTIFY_ID = 1001
 
         const val ACTION_START = "com.marvis.bandremote.action.START"
@@ -43,13 +33,11 @@ class KeepAliveService : Service() {
         var running: Boolean = false
             private set
 
-        /** 启动保活服务 */
         fun start(context: Context) {
             val intent = Intent(context, KeepAliveService::class.java).setAction(ACTION_START)
             ContextCompat.startForegroundService(context, intent)
         }
 
-        /** 停止保活服务 */
         fun stop(context: Context) {
             context.stopService(Intent(context, KeepAliveService::class.java))
         }
@@ -71,9 +59,7 @@ class KeepAliveService : Service() {
         startForegroundCompat()
 
         running = true
-        // 确保传输通道已在运行
         App.instance.ensureTransportStarted()
-        // 仅当用户开启悬浮窗提示时才展示
         if (App.instance.prefs.floatingWindow) {
             FloatingStatusWindow.show(this)
         }
@@ -86,8 +72,6 @@ class KeepAliveService : Service() {
         super.onDestroy()
     }
 
-    // ---------------- 通知 ----------------
-
     private fun startForegroundCompat() {
         val notification = buildNotification(getString(R.string.keep_alive_text))
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -98,7 +82,6 @@ class KeepAliveService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFY_ID, notification, type)
         } catch (e: Exception) {
-            // API 34 若未声明对应类型会抛异常，此处兜底为普通通知避免崩溃
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(NOTIFY_ID, notification)
         }
@@ -134,7 +117,7 @@ class KeepAliveService : Service() {
             CHANNEL_NAME,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "保持手环与手机之间的遥控链路"
+            description = "Keeps the Mi Band 10 remote control link alive"
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)

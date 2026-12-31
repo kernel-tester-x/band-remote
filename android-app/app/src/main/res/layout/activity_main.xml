@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 主界面：链路状态总览 + 常用入口 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -25,7 +24,6 @@
             android:text="@string/app_subtitle"
             android:textSize="13sp" />
 
-        <!-- 状态卡片 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -57,7 +55,6 @@
                 android:text="@string/label_last_cmd"
                 android:textSize="15sp" />
 
-            <!-- 链路详情：显示失败的具体原因（未发现节点 / 权限被拒 / 监听注册失败 …） -->
             <TextView
                 android:id="@+id/tv_link_detail"
                 android:layout_width="match_parent"
@@ -72,14 +69,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="重新连接" />
+            android:text="Reconnect" />
 
         <Button
             android:id="@+id/btn_trace"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="查看链路日志" />
+            android:text="View Link Logs" />
 
         <Button
             android:id="@+id/btn_a11y"

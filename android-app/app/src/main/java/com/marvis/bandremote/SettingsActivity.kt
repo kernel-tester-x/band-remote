@@ -14,9 +14,6 @@ import com.marvis.bandremote.service.RemoteAccessibilityService
 import com.marvis.bandremote.ui.FloatingStatusWindow
 import com.marvis.bandremote.util.Prefs
 
-/**
- * 设置页：无障碍引导 / 通道选择 / 鼠标模式 / 快捷启动应用 / 自启动
- */
 class SettingsActivity : AppCompatActivity() {
 
     companion object {
@@ -26,14 +23,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: Prefs
 
-    /** 刷新 UI 时抑制通道监听回调，避免 check() 恢复选中项被误判为用户切换而触发通道重启 */
     private var suppressTransportCallback = false
-
-    /**
-     * 刷新 UI 时抑制开关回调。
-     * 给 SwitchCompat 赋值 isChecked 同样会触发 OnCheckedChangeListener，
-     * 若不抑制，每次 refreshStates() 都会重复执行一次开关动作（含悬浮窗 show/hide）。
-     */
     private var suppressSwitchCallback = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,8 +39,6 @@ class SettingsActivity : AppCompatActivity() {
 
         requestBluetoothPermissionIfNeeded()
     }
-
-    // ---------------- 运行时权限（Android 12+） ----------------
 
     private fun requestBluetoothPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -70,7 +58,6 @@ class SettingsActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_BT_PERMISSION) {
-            // 授权后重新拉起通道（此前因缺权限被优雅跳过）
             App.instance.ensureTransportStarted()
             refreshStates()
         }
@@ -81,19 +68,17 @@ class SettingsActivity : AppCompatActivity() {
         refreshStates()
     }
 
-    // ---------------- 无障碍 ----------------
-
     private fun setupAccessibilitySection() {
         binding.btnOpenA11y.setOnClickListener {
             try {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             } catch (e: Exception) {
-                Toast.makeText(this, "无法打开无障碍设置", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Unable to open Accessibility settings", Toast.LENGTH_SHORT).show()
             }
         }
         binding.btnOverlayPermission.setOnClickListener {
             if (FloatingStatusWindow.canDraw(this)) {
-                Toast.makeText(this, "悬浮窗权限已授予", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Overlay permission already granted", Toast.LENGTH_SHORT).show()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 startActivity(
                     Intent(
@@ -105,11 +90,8 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------------- 通道 ----------------
-
     private fun setupTransportSection() {
         binding.rgTransport.setOnCheckedChangeListener { _, checkedId ->
-            // 程序化恢复选中状态时不得触发通道切换
             if (suppressTransportCallback) return@setOnCheckedChangeListener
             val mode = when (checkedId) {
                 R.id.rb_ble -> Prefs.TRANSPORT_BLE
@@ -119,31 +101,27 @@ class SettingsActivity : AppCompatActivity() {
             App.instance.switchTransport(mode)
             refreshStates()
             val label = when (mode) {
-                Prefs.TRANSPORT_BLE -> "BLE 直连"
-                Prefs.TRANSPORT_INTERCONNECT -> "小米互联"
-                else -> "本地模拟"
+                Prefs.TRANSPORT_BLE -> "Direct BLE"
+                Prefs.TRANSPORT_INTERCONNECT -> "Xiaomi Interconnect"
+                else -> "Mock Mode"
             }
-            Toast.makeText(this, "已切换通道：$label", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Switched channel: $label", Toast.LENGTH_SHORT).show()
         }
     }
-
-    // ---------------- 开关 ----------------
 
     private fun setupSwitchSection() {
         binding.swMouseMode.setOnCheckedChangeListener { _, checked ->
             if (suppressSwitchCallback) return@setOnCheckedChangeListener
             prefs.mouseMode = checked
-            // 同步到无障碍服务：立即显示 / 隐藏屏幕虚拟指针。
-            // 只写 Prefs 的话开关「看起来生效了」但指针不动，手环 CURSOR_ON/OFF 之外无法手动切换。
             val svc = RemoteAccessibilityService.instance
             if (svc == null) {
-                Toast.makeText(this, "已记录，开启无障碍服务后生效", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Saved; takes effect once Accessibility is enabled", Toast.LENGTH_SHORT).show()
             } else {
                 val ok = svc.setMouseMode(checked)
                 if (checked && !ok) {
                     Toast.makeText(
                         this,
-                        "指针显示失败：请先授予「显示在其他应用上层」权限",
+                        "Cursor failed: grant \"Display over other apps\" permission first",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -162,19 +140,14 @@ class SettingsActivity : AppCompatActivity() {
                 FloatingStatusWindow.hide()
             }
         }
-        // ② P1 两段 stroke 真拖拽开关：仅改本地 Prefs.dragMode，不进协议。
-        //   默认 legacy（与 v0.3.0 一致）；trueDrag 仅在开关开启且 API>=26 时由执行层生效，
-        //   故此处对低版本给出「自动回退 600ms 直线」提示，避免用户误以为开关失效。
         binding.swDragMode.setOnCheckedChangeListener { _, checked ->
             if (suppressSwitchCallback) return@setOnCheckedChangeListener
             prefs.dragMode = if (checked) Prefs.DRAG_MODE_TRUE_DRAG else Prefs.DRAG_MODE_LEGACY
             if (checked && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                Toast.makeText(this, "当前系统低于 Android 8.0，将自动回退 600ms 直线", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Android < 8.0 detected; falling back to 600ms linear drag", Toast.LENGTH_LONG).show()
             }
         }
     }
-
-    // ---------------- 快捷启动应用 ----------------
 
     private fun setupShortcutSection() {
         binding.btnPickApp.setOnClickListener { showAppPicker() }
@@ -194,7 +167,7 @@ class SettingsActivity : AppCompatActivity() {
             emptyList()
         }
         if (apps.isEmpty()) {
-            Toast.makeText(this, "未获取到可启动应用（可在 Android 11+ 声明 QUERY_ALL_PACKAGES）", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No launchable apps found", Toast.LENGTH_LONG).show()
             return
         }
         val labels = apps.map {
@@ -207,19 +180,17 @@ class SettingsActivity : AppCompatActivity() {
                 val pkg = apps[which].packageName
                 prefs.shortcutPackage = pkg
                 refreshStates()
-                Toast.makeText(this, "已设置快捷启动：" + pkg, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Shortcut app set: $pkg", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    // ---------------- 刷新 ----------------
-
     private fun refreshStates() {
         val a11yOn = RemoteAccessibilityService.isRunning()
-        binding.tvA11ySummary.text = if (a11yOn) "无障碍服务：已开启" else "无障碍服务：未开启（必需）"
+        binding.tvA11ySummary.text = if (a11yOn) "Accessibility: Enabled" else "Accessibility: Disabled (Required)"
         binding.tvOverlaySummary.text =
-            if (FloatingStatusWindow.canDraw(this)) "悬浮窗权限：已授予" else "悬浮窗权限：未授予（可选）"
+            if (FloatingStatusWindow.canDraw(this)) "Overlay Permission: Granted" else "Overlay Permission: Not Granted (Optional)"
 
         suppressTransportCallback = true
         try {
@@ -232,7 +203,6 @@ class SettingsActivity : AppCompatActivity() {
             suppressTransportCallback = false
         }
 
-        // 恢复开关状态（必须抑制回调，否则会被当成用户操作重复执行开关动作）
         suppressSwitchCallback = true
         try {
             binding.swMouseMode.isChecked = prefs.mouseMode
@@ -244,7 +214,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.tvShortcutPkg.text = if (prefs.shortcutPackage.isEmpty()) {
-            "未设置"
+            "Not Set"
         } else {
             prefs.shortcutPackage
         }
