@@ -39,19 +39,24 @@
       </div>
       <div class="menu-row">
         <div class="btn menu-cell" @click="send('RECENTS')"><text class="menu-cell-text">Apps</text></div>
-        <div class="btn menu-cell" @click="send('LOCK')"><text class="menu-cell-text">Lock</text></div>
+        <div class="btn menu-cell accent-cell" @click="send('QUICK_SETTINGS')"><text class="menu-cell-text">Quick Set</text></div>
       </div>
       <div class="menu-row">
         <div class="btn menu-cell" @click="send('VOLUME_UP')"><text class="menu-cell-text">Vol +</text></div>
         <div class="btn menu-cell" @click="send('VOLUME_DOWN')"><text class="menu-cell-text">Vol -</text></div>
+      </div>
+      <div class="menu-row">
+        <div class="btn menu-cell" @click="send('LOCK')"><text class="menu-cell-text">Lock</text></div>
+        <div class="btn menu-cell" @click="send('NOTIFY_DISMISS')"><text class="menu-cell-text">Notifs</text></div>
       </div>
 
       <div class="btn wide secondary back-pad" @click="closeMenu">
         <text class="back-pad-text">&lt; Touchpad</text>
       </div>
 
-      <div class="btn wide secondary exit-remote" @click="exitRemote">
-        <text class="exit-remote-text">Exit to Status</text>
+      <div class="menu-row exit-row">
+        <div class="btn exit-cell main-cell" @click="exitRemote"><text class="exit-main-text">Main Menu</text></div>
+        <div class="btn exit-cell quit-cell" @click="exitApp"><text class="exit-remote-text">Exit App</text></div>
       </div>
     </div>
   </div>
@@ -64,6 +69,7 @@ import protocol from '../../common/protocol'
 import logger from '../../common/logger'
 import interconnect from '@system.interconnect'
 import router from '@system.router'
+import app from '@system.app'
 
 const PAD_FALLBACK_RECT = { left: 10, top: 74, width: 192, height: 332 }
 const DRAG_ARM_MS = LONG_PRESS_DURATION
@@ -463,8 +469,7 @@ export default {
 
   onBackPress() {
     if (this.menuOpen) {
-      this.closeMenu()
-      return true
+      return false
     }
     this._clearPressTimer()
     this._dragArmed = false
@@ -484,6 +489,17 @@ export default {
     this._dragArmed = false
     this._clearPreview()
     router.back()
+  },
+
+  exitApp() {
+    this._clearPressTimer()
+    this._dragArmed = false
+    this._clearPreview()
+    try {
+      app.terminate()
+    } catch (e) {
+      router.back()
+    }
   }
 }
 </script>
@@ -625,7 +641,8 @@ export default {
   width: 192px;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 4px;
 }
 
 .menu-entry {
@@ -634,24 +651,28 @@ export default {
 
 .menu-row {
   width: 192px;
-  height: 90px;
+  height: 56px;
   flex-direction: row;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .menu-cell {
-  width: 92px;
-  height: 90px;
+  width: 93px;
+  height: 56px;
+}
+
+.accent-cell {
+  background-color: #17255c;
 }
 
 .menu-cell-text {
-  font-size: 20px;
+  font-size: 16px;
   color: #ffffff;
 }
 
 .back-pad-text {
-  font-size: 16px;
+  font-size: 15px;
   color: #dddddd;
 }
 
@@ -660,14 +681,32 @@ export default {
 }
 
 .back-pad {
-  height: 46px;
-  margin-top: 8px;
+  height: 42px;
+  margin-top: 4px;
+  margin-bottom: 6px;
 }
 
-.exit-remote {
-  height: 42px;
-  margin-top: 8px;
-  background-color: #261616;
+.exit-row {
+  height: 44px;
+  margin-bottom: 0px;
+}
+
+.exit-cell {
+  width: 93px;
+  height: 44px;
+}
+
+.main-cell {
+  background-color: #1f2937;
+}
+
+.quit-cell {
+  background-color: #3b1414;
+}
+
+.exit-main-text {
+  font-size: 14px;
+  color: #93c5fd;
 }
 
 .exit-remote-text {

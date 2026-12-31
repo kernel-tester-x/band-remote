@@ -21,6 +21,7 @@ export const CMD = {
   DRAG: 'DRAG',
   APP_LAUNCH: 'APP_LAUNCH',
   NOTIFY_DISMISS: 'NOTIFY_DISMISS',
+  QUICK_SETTINGS: 'QUICK_SETTINGS',
   PING: 'PING',
   PONG: 'PONG',
   ACK: 'ACK'
@@ -45,6 +46,7 @@ export const CMD_TEXT = {
   DRAG: 'Drag',
   APP_LAUNCH: 'Open App',
   NOTIFY_DISMISS: 'Notifications',
+  QUICK_SETTINGS: 'Quick Settings',
   PING: 'Ping',
   PONG: 'Pong',
   ACK: 'ACK'

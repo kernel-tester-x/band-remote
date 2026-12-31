@@ -225,6 +225,7 @@ object Cmd {
     // 业务
     const val APP_LAUNCH = "APP_LAUNCH"
     const val NOTIFY_DISMISS = "NOTIFY_DISMISS"
+    const val QUICK_SETTINGS = "QUICK_SETTINGS"
 
     // 链路控制
     const val PING = "PING"
@@ -255,6 +256,7 @@ object CmdText {
         Cmd.DRAG to "拖拽",
         Cmd.APP_LAUNCH to "启动应用",
         Cmd.NOTIFY_DISMISS to "通知栏",
+        Cmd.QUICK_SETTINGS to "快捷设置",
         Cmd.PING to "心跳",
         Cmd.PONG to "心跳应答",
         Cmd.ACK to "回执"

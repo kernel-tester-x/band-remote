@@ -572,6 +572,9 @@ class RemoteAccessibilityService : AccessibilityService() {
     /** 下拉通知栏 */
     fun performNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
 
+    /** 下拉快捷设置 */
+    fun performQuickSettings(): Boolean = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+
     /** 锁屏（需要 Android 9.0 / API 28 及以上） */
     fun lockScreen(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

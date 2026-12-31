@@ -1,23 +1,40 @@
 {
   "package": "com.marvis.bandremote",
   "name": "Band Remote",
-  "versionName": "1.0.9",
-  "versionCode": 9,
+  "versionName": "1.0.10",
+  "versionCode": 10,
   "minPlatformVersion": 1000,
   "icon": "/common/logo_v2.png",
-  "deviceTypeList": ["watch"],
+  "deviceTypeList": [
+    "watch"
+  ],
   "features": [
-    { "name": "system.router" },
-    { "name": "system.interconnect" }
+    {
+      "name": "system.router"
+    },
+    {
+      "name": "system.interconnect"
+    },
+    {
+      "name": "system.app"
+    }
   ],
   "permissions": [
-    { "origin": "*" }
+    {
+      "origin": "*"
+    }
   ],
   "router": {
     "entry": "pages/index",
     "pages": {
-      "pages/index": { "component": "index", "title": "Connect" },
-      "pages/remote": { "component": "remote", "title": "Remote" }
+      "pages/index": {
+        "component": "index",
+        "title": "Connect"
+      },
+      "pages/remote": {
+        "component": "remote",
+        "title": "Remote"
+      }
     }
   },
   "display": {

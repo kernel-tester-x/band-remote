@@ -50,7 +50,7 @@ class CommandDispatcher(private val context: Context) : BandTransport.Listener {
         private val SYNC_CMDS = setOf(
             Cmd.BACK, Cmd.HOME, Cmd.RECENTS, Cmd.LOCK,
             Cmd.VOLUME_UP, Cmd.VOLUME_DOWN, Cmd.VOLUME_MUTE,
-            Cmd.CURSOR_ON, Cmd.CURSOR_OFF, Cmd.APP_LAUNCH, Cmd.NOTIFY_DISMISS
+            Cmd.CURSOR_ON, Cmd.CURSOR_OFF, Cmd.APP_LAUNCH, Cmd.NOTIFY_DISMISS, Cmd.QUICK_SETTINGS
         )
 
         /** 手机端延迟 ACK 超时兜底。必须 < 手环 5000ms / 其余 3000ms（2000 < 3000 < 5000） */
@@ -321,6 +321,7 @@ class CommandDispatcher(private val context: Context) : BandTransport.Listener {
             Cmd.CURSOR_OFF -> handleCursorOff(svc)
             Cmd.APP_LAUNCH -> launchApp(frame.arg)
             Cmd.NOTIFY_DISMISS -> svc.performNotifications()  // = GLOBAL_ACTION_NOTIFICATIONS，非手势
+            Cmd.QUICK_SETTINGS -> svc.performQuickSettings()  // = GLOBAL_ACTION_QUICK_SETTINGS，非手势
             // 未知指令已在 execute() 独立分支处理；此处只返回 false，绝不 ack（防双 ACK）
             else -> false
         }
