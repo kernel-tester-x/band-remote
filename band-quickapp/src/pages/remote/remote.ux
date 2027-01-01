@@ -1,14 +1,30 @@
 <template>
   <div class="page">
+    <!-- Top Status Bar + ControlPhone Phone Battery -->
     <div class="statusbar">
       <div class="dot" style="background-color: {{ stateColor }};"></div>
       <text class="status-text">{{ stateText }}</text>
-      <text class="seq-text">#{{ lastSeq }}</text>
+      <text if="{{ phoneBattery }}" class="batt-pill">{{ phoneBattery }}</text>
+      <text else class="seq-text">#{{ lastSeq }}</text>
     </div>
 
-    <div if="{{!menuOpen}}" class="view-pad">
+    <!-- 3-Mode Studio Top Segmented Switch -->
+    <div class="seg-bar">
+      <div class="seg-btn {{ segActive === 'pad' ? 'seg-on' : '' }}" @click="setMode('pad')">
+        <text class="seg-text {{ segActive === 'pad' ? 'seg-text-on' : '' }}">Pad</text>
+      </div>
+      <div class="seg-btn {{ segActive === 'mouse' ? 'seg-on' : '' }}" @click="setMode('mouse')">
+        <text class="seg-text {{ segActive === 'mouse' ? 'seg-text-on' : '' }}">Mouse</text>
+      </div>
+      <div class="seg-btn {{ segActive === 'keys' ? 'seg-on' : '' }}" @click="setMode('keys')">
+        <text class="seg-text {{ segActive === 'keys' ? 'seg-text-on' : '' }}">Keys</text>
+      </div>
+    </div>
+
+    <!-- MODE 1 & 2: PAD / MOUSE -->
+    <div if="{{ mode === 'pad' || mode === 'mouse' }}" class="workspace">
       <div id="gesturePad"
-           class="gesture-pad"
+           class="gesture-pad {{ mode === 'mouse' ? 'gesture-pad-mouse' : '' }}"
            @touchstart="onTouchStart"
            @touchmove="onTouchMove"
            @touchend="onTouchEnd"
@@ -23,41 +39,113 @@
         <text class="gesture-tip">{{ padTip }}</text>
       </div>
 
-      <div class="btn wide menu-entry" @click="openMenu">
-        <text class="btn-text">Controls Menu</text>
+      <div if="{{ mode === 'pad' }}" class="chip-row">
+        <div class="chip-btn" @click="send('DOUBLE_TAP')"><text class="chip-text">2x Tap</text></div>
+        <div class="chip-btn" @click="send('VOLUME_MUTE')"><text class="chip-text">Mute</text></div>
+        <div class="chip-btn chip-warn" @click="send('LOCK')"><text class="chip-text">Lock</text></div>
       </div>
-
-      <div class="btn wide secondary" @click="toggleCursor">
-        <text class="btn-text">{{ cursorOn ? 'Mouse Mode: ON' : 'Mouse Mode: OFF' }}</text>
+      <div else class="chip-row">
+        <div class="chip-btn chip-blue" @click="clickCursorBtn"><text class="chip-text">Tap Click</text></div>
+        <div class="chip-btn" @click="setMode('keyboard')"><text class="chip-text">Keyboard</text></div>
       </div>
     </div>
 
-    <div else class="view-menu">
-      <div class="menu-row">
-        <div class="btn menu-cell" @click="send('BACK')"><text class="menu-cell-text">Back</text></div>
-        <div class="btn menu-cell" @click="send('HOME')"><text class="menu-cell-text">Home</text></div>
-      </div>
-      <div class="menu-row">
-        <div class="btn menu-cell" @click="send('RECENTS')"><text class="menu-cell-text">Apps</text></div>
-        <div class="btn menu-cell accent-cell" @click="send('QUICK_SETTINGS')"><text class="menu-cell-text">Quick Set</text></div>
-      </div>
-      <div class="menu-row">
-        <div class="btn menu-cell" @click="send('VOLUME_UP')"><text class="menu-cell-text">Vol +</text></div>
-        <div class="btn menu-cell" @click="send('VOLUME_DOWN')"><text class="menu-cell-text">Vol -</text></div>
-      </div>
-      <div class="menu-row">
-        <div class="btn menu-cell" @click="send('LOCK')"><text class="menu-cell-text">Lock</text></div>
-        <div class="btn menu-cell" @click="send('NOTIFY_DISMISS')"><text class="menu-cell-text">Notifs</text></div>
+    <!-- MODE 3: KEYS -->
+    <div elif="{{ mode === 'keys' }}" class="workspace keys-space">
+      <div class="row-3">
+        <div class="k-tile k-vol" @click="send('VOLUME_DOWN')"><text class="k-lbl">Vol -</text></div>
+        <div class="k-tile k-vol" @click="send('VOLUME_MUTE')"><text class="k-lbl">Mute</text></div>
+        <div class="k-tile k-vol" @click="send('VOLUME_UP')"><text class="k-lbl">Vol +</text></div>
       </div>
 
-      <div class="btn wide secondary back-pad" @click="closeMenu">
-        <text class="back-pad-text">&lt; Touchpad</text>
+      <div class="feat-card feat-kb" @click="setMode('keyboard')">
+        <text class="feat-title">Keyboard</text>
+        <text class="feat-sub">Scroll QWERTY &gt;</text>
       </div>
 
-      <div class="menu-row exit-row">
-        <div class="btn exit-cell main-cell" @click="exitRemote"><text class="exit-main-text">Main Menu</text></div>
-        <div class="btn exit-cell quit-cell" @click="exitApp"><text class="exit-remote-text">Exit App</text></div>
+      <div class="feat-card feat-apps" @click="setMode('quickopen')">
+        <text class="feat-title">Quick Open</text>
+        <text class="feat-sub">Phone Apps &gt;</text>
       </div>
+
+      <div class="row-3">
+        <div class="k-tile" @click="send('NOTIFY_DISMISS')"><text class="k-lbl">Notifs</text></div>
+        <div class="k-tile" @click="send('QUICK_SETTINGS')"><text class="k-lbl">Quick</text></div>
+        <div class="k-tile k-warn" @click="send('LOCK')"><text class="k-lbl">Lock</text></div>
+      </div>
+
+      <div class="exit-row">
+        <div class="exit-btn" @click="exitRemote"><text class="exit-txt">Main</text></div>
+        <div class="exit-btn exit-quit" @click="exitApp"><text class="exit-quit-txt">Exit</text></div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW: IMPORTED NOTEPAD SimpleInputMethod SCROLLABLE KEYBOARD -->
+    <div elif="{{ mode === 'keyboard' }}" class="workspace kb-space">
+      <div class="kb-util-row">
+        <div class="kb-util kb-back" @click="setMode('keys')"><text class="kb-util-txt">&lt;</text></div>
+        <div class="kb-util {{ kbNum ? 'kb-util-on' : '' }}" @click="toggleKbNum"><text class="kb-util-txt">123</text></div>
+        <div class="kb-util {{ kbCaps && !kbNum ? 'kb-util-on' : '' }}" @click="toggleKbCaps"><text class="kb-util-txt">{{ kbCaps ? 'A' : 'a' }}</text></div>
+        <div class="kb-util kb-del" @click="kbBackspace"><text class="kb-util-txt">DEL</text></div>
+      </div>
+
+      <div class="kb-input-bar">
+        <text class="kb-preview">{{ typedText ? typedText : 'Slide keys...' }}</text>
+        <div class="kb-send" @click="kbSend"><text class="kb-send-txt">Send</text></div>
+      </div>
+
+      <scroll class="sim-scroll" scroll-x="true">
+        <div class="sim-inner">
+          <div class="sim-row">
+            <div class="sim-key" for="{{ kbRow1 }}" @click="kbTap($item)">
+              <text class="sim-key-txt">{{ $item }}</text>
+            </div>
+          </div>
+          <div class="sim-row sim-r2">
+            <div class="sim-key" for="{{ kbRow2 }}" @click="kbTap($item)">
+              <text class="sim-key-txt">{{ $item }}</text>
+            </div>
+          </div>
+          <div class="sim-row sim-r3">
+            <div class="sim-key" for="{{ kbRow3 }}" @click="kbTap($item)">
+              <text class="sim-key-txt">{{ $item }}</text>
+            </div>
+          </div>
+        </div>
+      </scroll>
+
+      <div class="kb-bottom-row">
+        <div class="kb-act" @click="kbSpace"><text class="kb-act-txt">Space</text></div>
+        <div class="kb-act kb-enter" @click="kbEnter"><text class="kb-act-txt">Enter</text></div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW: IMPORTED ControlPhone QUICK OPEN APPS -->
+    <div elif="{{ mode === 'quickopen' }}" class="workspace qo-space">
+      <div class="qo-head">
+        <div class="kb-util kb-back qo-back" @click="setMode('keys')"><text class="kb-util-txt">&lt; Keys</text></div>
+        <text class="qo-title">Quick Open</text>
+      </div>
+
+      <div class="qo-row">
+        <div class="qo-btn" @click="launchPhoneApp('com.google.android.youtube', 'YouTube')"><text class="qo-txt">YouTube</text></div>
+        <div class="qo-btn" @click="launchPhoneApp('com.motorola.camera3', 'Camera')"><text class="qo-txt">Camera</text></div>
+      </div>
+      <div class="qo-row">
+        <div class="qo-btn" @click="launchPhoneApp('com.spotify.music', 'Spotify')"><text class="qo-txt">Spotify</text></div>
+        <div class="qo-btn" @click="launchPhoneApp('com.whatsapp', 'WhatsApp')"><text class="qo-txt">WhatsApp</text></div>
+      </div>
+      <div class="qo-row">
+        <div class="qo-btn" @click="launchPhoneApp('com.android.chrome', 'Chrome')"><text class="qo-txt">Chrome</text></div>
+        <div class="qo-btn" @click="launchPhoneApp('com.google.android.apps.maps', 'Maps')"><text class="qo-txt">Maps</text></div>
+      </div>
+    </div>
+
+    <!-- ALWAYS-VISIBLE DOCKED NAV BAR -->
+    <div class="docked-nav">
+      <div class="nav-btn" @click="send('BACK')"><text class="nav-txt">Back</text></div>
+      <div class="nav-btn nav-home" @click="send('HOME')"><text class="nav-txt nav-home-txt">Home</text></div>
+      <div class="nav-btn" @click="send('RECENTS')"><text class="nav-txt">Apps</text></div>
     </div>
   </div>
 </template>
@@ -66,18 +154,35 @@
 import transport, { setInterconnectModule, ACK_TIMEOUT_MS_GESTURE, GESTURE_LONG_ACK } from '../../common/transport'
 import GestureDetector, { LONG_PRESS_DURATION } from '../../common/gesture'
 import protocol from '../../common/protocol'
-import logger from '../../common/logger'
 import interconnect from '@system.interconnect'
 import router from '@system.router'
 import app from '@system.app'
 
-const PAD_FALLBACK_RECT = { left: 10, top: 74, width: 192, height: 332 }
+const PAD_FALLBACK_RECT = { left: 10, top: 96, width: 192, height: 290 }
 const DRAG_ARM_MS = LONG_PRESS_DURATION
 const DRAG_MIN_DIST = 24
+const DOUBLE_TAP_MS = 320
 const CURSOR_PREVIEW_ARG = 'preview'
 const PREVIEW_MOVE_MIN_INTERVAL_MS = 50
 const PREVIEW_MOVE_MIN_DIST = 2
+const CURSOR_FLUSH_MS = 32
 const PAD_RECT_MAX_RETRY = 3
+
+const ALPHA_LOW = [
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm']
+]
+const ALPHA_UP = [
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
+]
+const NUM_ROWS = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['~', '!', '@', '#', '%', '?', '/', '(', ')'],
+  ['-', '_', ':', ';', '.', ',', '+', '=']
+]
 
 const ARROW_MAP = {
   SWIPE_UP: '↑',
@@ -85,6 +190,7 @@ const ARROW_MAP = {
   SWIPE_LEFT: '←',
   SWIPE_RIGHT: '→',
   TAP: '●',
+  DOUBLE_TAP: '♥',
   LONG_PRESS: '◎'
 }
 
@@ -92,12 +198,14 @@ export default {
   data: {
     stateText: 'Offline',
     stateColor: '#8a8a8a',
+    phoneBattery: '',
     arrow: '↕',
     gestureLabel: 'Ready',
     lastSeq: 0,
+    mode: 'pad',
+    segActive: 'pad',
     cursorOn: false,
-    menuOpen: false,
-    padTip: 'Swipe · Tap · Hold to drag',
+    padTip: 'Swipe · Tap · 2x Tap',
     padRect: null,
     previewOn: false,
     psx: 0,
@@ -107,14 +215,25 @@ export default {
     pvW: 0,
     pvH: 0,
     endOk: false,
-    endWarn: false
+    endWarn: false,
+    typedText: '',
+    kbNum: false,
+    kbCaps: false,
+    kbRow1: ALPHA_LOW[0],
+    kbRow2: ALPHA_LOW[1],
+    kbRow3: ALPHA_LOW[2]
   },
 
   onInit() {
     this.detector = new GestureDetector()
     this._offState = transport.onStateChange(() => this.refreshState())
     this._offMessage = transport.onMessage((frame) => {
-      this.gestureLabel = frame && frame.text ? frame.text : ''
+      if (!frame) return
+      if (frame.cmd === protocol.CMD.BATTERY && frame.arg) {
+        this.phoneBattery = frame.arg
+        return
+      }
+      if (frame.text) this.gestureLabel = frame.text
     })
     this._padRectResolved = false
     this._padRectPending = false
@@ -124,9 +243,15 @@ export default {
     this._lastPreviewAt = 0
     this._lastPreviewX = 0
     this._lastPreviewY = 0
+    this._lastTapTs = 0
+    this._cursorDx = 0
+    this._cursorDy = 0
+    this._cursorDirX = 0
+    this._cursorDirY = 0
+    this._cursorTimer = null
     this._offConnected = transport.onConnected(() => {
-      if (this._cursorOffSent) return
-      if (this.cursorOn) return
+      transport.send(protocol.CMD.BATTERY_REQ, '')
+      if (this._cursorOffSent || this.cursorOn) return
       this._cursorOffSent = true
       transport.send(protocol.CMD.CURSOR_OFF, '')
     })
@@ -140,8 +265,10 @@ export default {
   },
 
   onReady() {
-    setInterconnectModule(interconnect)
-    transport.init()
+    try {
+      setInterconnectModule(interconnect)
+      transport.init()
+    } catch (e) {}
     this.refreshState()
     this._invalidatePadRect()
     this.syncPadRect()
@@ -149,25 +276,51 @@ export default {
 
   onDestroy() {
     this._clearPressTimer()
+    this._clearCursorTimer()
     this._stopCursorPreview()
     this.detector.reset()
-    if (this._offState) {
-      this._offState()
-      this._offState = null
-    }
-    if (this._offMessage) {
-      this._offMessage()
-      this._offMessage = null
-    }
-    if (this._offConnected) {
-      this._offConnected()
-      this._offConnected = null
-    }
+    if (this._offState) { this._offState(); this._offState = null }
+    if (this._offMessage) { this._offMessage(); this._offMessage = null }
+    if (this._offConnected) { this._offConnected(); this._offConnected = null }
   },
 
   refreshState() {
     this.stateText = transport.isOnline() ? 'Connected' : (transport.mock ? 'Demo' : 'Offline')
     this.stateColor = transport.isOnline() ? '#22c55e' : (transport.mock ? '#ffb300' : '#8a8a8a')
+  },
+
+  setMode(nextMode) {
+    this._clearPressTimer()
+    this._clearCursorTimer()
+    this._dragArmed = false
+    this._clearPreview()
+
+    const prevMouse = this.cursorOn
+    this.mode = nextMode
+    this.segActive = (nextMode === 'keyboard' || nextMode === 'quickopen') ? 'keys' : nextMode
+    const wantMouse = nextMode === 'mouse'
+
+    if (wantMouse && !prevMouse) {
+      this.cursorOn = true
+      this.lastSeq = transport.send(protocol.CMD.CURSOR_ON, '')
+      this.arrow = '✛'
+      this.gestureLabel = 'Smooth Cursor'
+      this.padTip = 'Slide to move · Tap click'
+    } else if (!wantMouse && prevMouse) {
+      this.cursorOn = false
+      this.lastSeq = transport.send(protocol.CMD.CURSOR_OFF, '')
+      this.arrow = '↕'
+      this.gestureLabel = 'Ready'
+      this.padTip = 'Swipe · Tap · 2x Tap'
+    } else if (nextMode === 'pad') {
+      this.arrow = '↕'
+      this.padTip = 'Swipe · Tap · 2x Tap'
+    }
+
+    if (nextMode === 'pad' || nextMode === 'mouse') {
+      this._invalidatePadRect()
+      this.syncPadRect()
+    }
   },
 
   onTouchStart(e) {
@@ -180,7 +333,7 @@ export default {
     this._clearPreview()
     if (!this.cursorOn) {
       this._pressTimer = setTimeout(() => {
-        if (!this.detector.tracking || this.cursorOn || this.menuOpen || this.detector.isSwipeIntent()) {
+        if (!this.detector.tracking || this.cursorOn || this.mode !== 'pad' || this.detector.isSwipeIntent()) {
           return
         }
         this._dragArmed = true
@@ -199,12 +352,8 @@ export default {
       this._dragArmed = false
       this._clearPreview()
     }
-    if (this._dragArmed) {
-      this._updatePreviewEnd(p)
-    }
-    if (this.cursorOn) {
-      this.reportCursorMove()
-    }
+    if (this._dragArmed) this._updatePreviewEnd(p)
+    if (this.cursorOn) this.queueCursorMove()
   },
 
   onTouchEnd(e) {
@@ -212,6 +361,7 @@ export default {
     const r = this.detector.onEnd(p.x, p.y)
     this._clearPressTimer()
     if (this.cursorOn) {
+      this._flushCursorMove()
       this._clearPreview()
       this.handleCursorGesture(r)
       return
@@ -222,33 +372,73 @@ export default {
 
   onTouchCancel() {
     this._clearPressTimer()
+    this._clearCursorTimer()
     this._dragArmed = false
     this._clearPreview()
     this.detector.reset()
   },
 
-  reportCursorMove() {
+  // ControlPhone-style axis-jitter filter + throttled coalesced cursor flush
+  _filterAxis(delta, prevDir) {
+    if (delta === 0) return { val: 0, dir: prevDir }
+    const dir = delta > 0 ? 1 : -1
+    if ((prevDir === 0 || dir !== prevDir) && Math.abs(delta) <= 1) {
+      return { val: 0, dir: prevDir }
+    }
+    return { val: delta, dir: dir }
+  },
+
+  queueCursorMove() {
     const d = this.detector.getPendingDelta()
-    const dx = Math.trunc(d.dx)
-    const dy = Math.trunc(d.dy)
+    const rawX = Math.trunc(d.dx)
+    const rawY = Math.trunc(d.dy)
+    if (rawX === 0 && rawY === 0) return
+    this.detector.advanceReported(rawX, rawY)
+
+    const fx = this._filterAxis(rawX, this._cursorDirX)
+    const fy = this._filterAxis(rawY, this._cursorDirY)
+    this._cursorDirX = fx.dir
+    this._cursorDirY = fy.dir
+    this._cursorDx += fx.val
+    this._cursorDy += fy.val
+
+    if (!this._cursorTimer) {
+      this._cursorTimer = setTimeout(() => {
+        this._cursorTimer = null
+        this._flushCursorMove()
+      }, CURSOR_FLUSH_MS)
+    }
+  },
+
+  _flushCursorMove() {
+    this._clearCursorTimer()
+    const dx = this._cursorDx
+    const dy = this._cursorDy
+    this._cursorDx = 0
+    this._cursorDy = 0
     if (dx === 0 && dy === 0) return
     this.lastSeq = transport.send(protocol.CMD.CURSOR_MOVE, protocol.encodeDelta(dx, dy))
-    this.detector.advanceReported(dx, dy)
     this.arrow = '✛'
     this.gestureLabel = 'Cursor ' + dx + ',' + dy
+  },
+
+  _clearCursorTimer() {
+    if (this._cursorTimer) {
+      clearTimeout(this._cursorTimer)
+      this._cursorTimer = null
+    }
+  },
+
+  clickCursorBtn() {
+    this.arrow = ARROW_MAP.TAP
+    this.gestureLabel = 'Click Cursor'
+    this.lastSeq = transport.send(protocol.CMD.CLICK, '')
   },
 
   handleCursorGesture(r) {
     if (!r || r.type === 'NONE') return
     if (r.type === 'TAP') {
-      this.arrow = ARROW_MAP.TAP
-      this.gestureLabel = 'Click Cursor'
-      this.lastSeq = transport.send(protocol.CMD.CLICK, '')
-      return
-    }
-    if (r.type === 'LONG_PRESS') {
-      this.arrow = ARROW_MAP.LONG_PRESS
-      this.gestureLabel = 'Mouse: Hold Ignored'
+      this.clickCursorBtn()
     }
   },
 
@@ -420,8 +610,16 @@ export default {
       cmd = r.type
       if (r.type === 'SWIPE_RIGHT') this._lastRightSwipeTs = Date.now()
     } else if (r.type === 'TAP') {
-      cmd = protocol.CMD.CLICK
-      arg = this.toNormalizedArg(p || { x: 0, y: 0 })
+      const now = Date.now()
+      if (now - this._lastTapTs < DOUBLE_TAP_MS) {
+        this._lastTapTs = 0
+        cmd = protocol.CMD.DOUBLE_TAP
+        this.arrow = ARROW_MAP.DOUBLE_TAP
+      } else {
+        this._lastTapTs = now
+        cmd = protocol.CMD.CLICK
+        arg = this.toNormalizedArg(p || { x: 0, y: 0 })
+      }
     } else if (r.type === 'LONG_PRESS' && r.armed) {
       return this.handleDrag(r.startPoint, r.endPoint)
     } else if (r.type === 'LONG_PRESS') {
@@ -442,36 +640,83 @@ export default {
     this.lastSeq = transport.send(cmd, '')
   },
 
-  toggleCursor() {
-    this._clearPressTimer()
-    this._dragArmed = false
-    this._clearPreview()
-    this.cursorOn = !this.cursorOn
-    const cmd = this.cursorOn ? protocol.CMD.CURSOR_ON : protocol.CMD.CURSOR_OFF
-    this.lastSeq = transport.send(cmd, '')
-    this.arrow = this.cursorOn ? '✛' : '↕'
-    this.padTip = this.cursorOn ? 'Slide to move · Tap to click' : 'Swipe · Tap · Hold to drag'
-    this.gestureLabel = protocol.CMD_TEXT[cmd] || cmd
+  launchPhoneApp(pkg, label) {
+    if (!pkg) return
+    this.gestureLabel = label || 'Open App'
+    this.lastSeq = transport.send(protocol.CMD.APP_LAUNCH, pkg)
   },
 
-  openMenu() {
-    this._clearPressTimer()
-    this._dragArmed = false
-    this._clearPreview()
-    this.menuOpen = true
+  // ================= NOTEPAD SimpleInputMethod KEYBOARD =================
+  _syncKbRows() {
+    const rows = this.kbNum ? NUM_ROWS : (this.kbCaps ? ALPHA_UP : ALPHA_LOW)
+    this.kbRow1 = rows[0]
+    this.kbRow2 = rows[1]
+    this.kbRow3 = rows[2]
   },
 
-  closeMenu() {
-    this.menuOpen = false
-    this._invalidatePadRect()
-    this._clearPreview()
+  toggleKbNum() {
+    this.kbNum = !this.kbNum
+    this._syncKbRows()
+  },
+
+  toggleKbCaps() {
+    this.kbNum = false
+    this.kbCaps = !this.kbCaps
+    this._syncKbRows()
+  },
+
+  kbTap(ch) {
+    if (!ch) return
+    this.typedText = this.typedText + ch
+  },
+
+  kbSpace() {
+    this.typedText = this.typedText + ' '
+  },
+
+  kbBackspace() {
+    const s = this.typedText
+    if (s.length > 0) {
+      let delLen = 1
+      if (s.length >= 2) {
+        const c1 = s.charCodeAt(s.length - 1)
+        const c0 = s.charCodeAt(s.length - 2)
+        if (c1 >= 0xDC00 && c1 <= 0xDFFF && c0 >= 0xD800 && c0 <= 0xDBFF) delLen = 2
+      }
+      this.typedText = s.slice(0, s.length - delLen)
+    } else {
+      this.lastSeq = transport.send(protocol.CMD.KEY_BACKSPACE, '')
+    }
+  },
+
+  kbSend() {
+    if (this.typedText) {
+      this.lastSeq = transport.send(protocol.CMD.TEXT, this.typedText)
+      this.typedText = ''
+    } else {
+      this.lastSeq = transport.send(protocol.CMD.KEY_ENTER, '')
+    }
+  },
+
+  kbEnter() {
+    if (this.typedText) {
+      this.lastSeq = transport.send(protocol.CMD.TEXT, this.typedText)
+      this.typedText = ''
+    }
+    this.lastSeq = transport.send(protocol.CMD.KEY_ENTER, '')
   },
 
   onBackPress() {
-    if (this.menuOpen) {
-      return false
+    if (this.mode === 'keyboard' || this.mode === 'quickopen') {
+      this.setMode('keys')
+      return true
+    }
+    if (this.mode === 'keys') {
+      this.setMode('pad')
+      return true
     }
     this._clearPressTimer()
+    this._clearCursorTimer()
     this._dragArmed = false
     this._clearPreview()
     this.detector.reset()
@@ -486,6 +731,7 @@ export default {
 
   exitRemote() {
     this._clearPressTimer()
+    this._clearCursorTimer()
     this._dragArmed = false
     this._clearPreview()
     router.back()
@@ -493,6 +739,7 @@ export default {
 
   exitApp() {
     this._clearPressTimer()
+    this._clearCursorTimer()
     this._dragArmed = false
     this._clearPreview()
     try {
@@ -510,36 +757,90 @@ export default {
   height: 520px;
   flex-direction: column;
   background-color: #000000;
-  padding-top: 46px;
-  padding-bottom: 16px;
+  padding-top: 30px;
+  padding-bottom: 20px;
   padding-left: 10px;
   padding-right: 10px;
 }
 
 .statusbar {
   width: 192px;
-  height: 22px;
+  height: 20px;
   flex-direction: row;
   align-items: center;
-  margin-bottom: 8px;
+  justify-content: center;
+  margin-bottom: 6px;
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 4px;
-  margin-right: 6px;
+  margin-right: 5px;
 }
 
 .status-text {
-  font-size: 12px;
-  color: #aaaaaa;
-  flex: 1;
+  font-size: 11px;
+  color: #a0abc0;
+  margin-right: 6px;
+}
+
+.batt-pill {
+  font-size: 10px;
+  color: #86efac;
+  background-color: #132a1d;
+  border-radius: 8px;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 
 .seq-text {
   font-size: 10px;
   color: #555555;
+}
+
+/* 3-Mode Studio Top Switch */
+.seg-bar {
+  width: 172px;
+  height: 32px;
+  margin-left: 10px;
+  margin-bottom: 8px;
+  flex-direction: row;
+  background-color: #141822;
+  border-radius: 16px;
+  padding: 3px;
+}
+
+.seg-btn {
+  flex: 1;
+  height: 26px;
+  border-radius: 13px;
+  justify-content: center;
+  align-items: center;
+}
+
+.seg-on {
+  background-color: #2457e6;
+}
+
+.seg-text {
+  font-size: 11px;
+  color: #8e98ab;
+  font-weight: bold;
+}
+
+.seg-text-on {
+  color: #ffffff;
+}
+
+/* Workspace */
+.workspace {
+  width: 192px;
+  flex: 1;
+  flex-direction: column;
+  margin-bottom: 8px;
 }
 
 .gesture-pad {
@@ -549,26 +850,33 @@ export default {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background-color: #101010;
-  border-radius: 20px;
-  margin-bottom: 10px;
+  background-color: #0e121a;
+  border-radius: 22px;
+  margin-bottom: 6px;
+}
+
+.gesture-pad-mouse {
+  background-color: #0c1628;
+  border-width: 1px;
+  border-color: #3b82f6;
 }
 
 .gesture-arrow {
-  font-size: 42px;
+  font-size: 36px;
   color: #4f8ef7;
 }
 
 .gesture-label {
-  font-size: 15px;
+  font-size: 14px;
   color: #ffffff;
-  margin-top: 6px;
+  font-weight: bold;
+  margin-top: 4px;
 }
 
 .gesture-tip {
   font-size: 10px;
-  color: #666666;
-  margin-top: 8px;
+  color: #7b869a;
+  margin-top: 4px;
 }
 
 .pad-cross-v {
@@ -610,107 +918,366 @@ export default {
   margin-left: -5px;
   margin-top: -5px;
   border-radius: 5px;
-  background-color: #ef4444;
+  background-color: #f59e0b;
 }
 
-.btn {
-  justify-content: center;
-  align-items: center;
-  background-color: #1c1c1c;
-  border-radius: 12px;
-}
-
-.wide {
+.chip-row {
   width: 192px;
-  height: 44px;
-  background-color: #17255c;
-}
-
-.btn-text {
-  font-size: 13px;
-  color: #eeeeee;
-}
-
-.view-pad {
-  width: 192px;
-  flex: 1;
-  flex-direction: column;
-}
-
-.view-menu {
-  width: 192px;
-  flex: 1;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding-top: 4px;
-}
-
-.menu-entry {
-  margin-bottom: 8px;
-}
-
-.menu-row {
-  width: 192px;
-  height: 56px;
+  height: 30px;
   flex-direction: row;
   justify-content: space-between;
-  margin-bottom: 6px;
 }
 
-.menu-cell {
-  width: 93px;
-  height: 56px;
+.chip-btn {
+  flex: 1;
+  height: 30px;
+  border-radius: 12px;
+  background-color: #161b26;
+  justify-content: center;
+  align-items: center;
+  margin-left: 2px;
+  margin-right: 2px;
 }
 
-.accent-cell {
-  background-color: #17255c;
+.chip-blue {
+  background-color: #172a52;
 }
 
-.menu-cell-text {
-  font-size: 16px;
+.chip-warn {
+  background-color: #2a181e;
+}
+
+.chip-text {
+  font-size: 10px;
+  color: #dbeafe;
+  font-weight: bold;
+}
+
+/* KEYS MODE */
+.keys-space {
+  justify-content: space-between;
+}
+
+.row-3 {
+  width: 192px;
+  height: 48px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.k-tile {
+  width: 60px;
+  height: 48px;
+  border-radius: 14px;
+  background-color: #161b26;
+  justify-content: center;
+  align-items: center;
+}
+
+.k-vol {
+  background-color: #142238;
+}
+
+.k-warn {
+  background-color: #28161b;
+}
+
+.k-lbl {
+  font-size: 12px;
   color: #ffffff;
+  font-weight: bold;
 }
 
-.back-pad-text {
-  font-size: 15px;
-  color: #dddddd;
+.feat-card {
+  width: 192px;
+  height: 50px;
+  border-radius: 16px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 14px;
+  padding-right: 12px;
 }
 
-.secondary {
-  background-color: #1c1c1c;
+.feat-kb {
+  background-color: #2563eb;
 }
 
-.back-pad {
-  height: 42px;
-  margin-top: 4px;
-  margin-bottom: 6px;
+.feat-apps {
+  background-color: #1f2b3f;
+}
+
+.feat-title {
+  font-size: 14px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.feat-sub {
+  font-size: 10px;
+  color: #dbeafe;
 }
 
 .exit-row {
+  width: 192px;
+  height: 32px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.exit-btn {
+  width: 92px;
+  height: 32px;
+  border-radius: 12px;
+  background-color: #1a1f2b;
+  justify-content: center;
+  align-items: center;
+}
+
+.exit-quit {
+  background-color: #2a1519;
+}
+
+.exit-txt {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.exit-quit-txt {
+  font-size: 11px;
+  color: #fca5a5;
+}
+
+/* NOTEPAD SimpleInputMethod KEYBOARD */
+.kb-space {
+  justify-content: space-between;
+}
+
+.kb-util-row {
+  width: 184px;
+  height: 32px;
+  margin-left: 6px;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.kb-util {
+  width: 42px;
+  height: 32px;
+  border-radius: 10px;
+  background-color: #262626;
+  justify-content: center;
+  align-items: center;
+}
+
+.kb-util-on {
+  background-color: #2563eb;
+}
+
+.kb-back {
+  background-color: #1a2233;
+}
+
+.kb-del {
+  background-color: #2f1a1f;
+}
+
+.kb-util-txt {
+  font-size: 12px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.kb-input-bar {
+  width: 184px;
+  height: 36px;
+  margin-left: 6px;
+  flex-direction: row;
+  align-items: center;
+  background-color: #101520;
+  border-radius: 12px;
+  padding-left: 8px;
+  padding-right: 4px;
+  margin-bottom: 6px;
+}
+
+.kb-preview {
+  flex: 1;
+  font-size: 12px;
+  color: #ffffff;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.kb-send {
+  width: 48px;
+  height: 28px;
+  border-radius: 9px;
+  background-color: #22c55e;
+  justify-content: center;
+  align-items: center;
+}
+
+.kb-send-txt {
+  font-size: 11px;
+  color: #03200e;
+  font-weight: bold;
+}
+
+.sim-scroll {
+  width: 184px;
+  flex: 1;
+  margin-left: 6px;
+  flex-direction: row;
+  background-color: #090b10;
+  border-radius: 14px;
+  margin-bottom: 6px;
+}
+
+.sim-inner {
+  width: 500px;
+  height: 150px;
+  flex-direction: column;
+  justify-content: space-around;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.sim-row {
+  height: 42px;
+  flex-direction: row;
+  align-items: center;
+}
+
+.sim-r2 {
+  padding-left: 16px;
+}
+
+.sim-r3 {
+  padding-left: 34px;
+}
+
+.sim-key {
+  width: 44px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: #262626;
+  justify-content: center;
+  align-items: center;
+  margin-right: 4px;
+}
+
+.sim-key-txt {
+  font-size: 17px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.kb-bottom-row {
+  width: 184px;
+  height: 36px;
+  margin-left: 6px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.kb-act {
+  width: 100px;
+  height: 36px;
+  border-radius: 12px;
+  background-color: #262626;
+  justify-content: center;
+  align-items: center;
+}
+
+.kb-enter {
+  width: 78px;
+  background-color: #172a52;
+}
+
+.kb-act-txt {
+  font-size: 12px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+/* QUICK OPEN APPS */
+.qo-space {
+  justify-content: space-between;
+}
+
+.qo-head {
+  width: 192px;
+  height: 32px;
+  flex-direction: row;
+  align-items: center;
+}
+
+.qo-back {
+  width: 64px;
+  margin-right: 10px;
+}
+
+.qo-title {
+  font-size: 13px;
+  color: #dbeafe;
+  font-weight: bold;
+}
+
+.qo-row {
+  width: 192px;
+  height: 76px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.qo-btn {
+  width: 92px;
+  height: 76px;
+  border-radius: 16px;
+  background-color: #161c29;
+  justify-content: center;
+  align-items: center;
+}
+
+.qo-txt {
+  font-size: 13px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+/* ALWAYS-VISIBLE DOCKED NAV BAR */
+.docked-nav {
+  width: 176px;
   height: 44px;
-  margin-bottom: 0px;
+  margin-left: 8px;
+  flex-direction: row;
+  justify-content: space-between;
 }
 
-.exit-cell {
-  width: 93px;
+.nav-btn {
+  width: 54px;
   height: 44px;
+  border-radius: 15px;
+  background-color: #181d29;
+  justify-content: center;
+  align-items: center;
 }
 
-.main-cell {
-  background-color: #1f2937;
+.nav-home {
+  background-color: #1d263b;
 }
 
-.quit-cell {
-  background-color: #3b1414;
+.nav-txt {
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: bold;
 }
 
-.exit-main-text {
-  font-size: 14px;
+.nav-home-txt {
   color: #93c5fd;
-}
-
-.exit-remote-text {
-  font-size: 14px;
-  color: #f87171;
 }
 </style>
