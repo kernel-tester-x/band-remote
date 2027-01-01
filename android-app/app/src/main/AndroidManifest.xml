@@ -24,12 +24,12 @@
     <!-- ================= 悬浮窗状态提示 ================= -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- ================= 包可见性（方案 A） =================
-         去掉 QUERY_ALL_PACKAGES 后，改用 MAIN+LAUNCHER intent-filter 声明，
-         恢复对所有「有启动入口」应用的可见性，避免 getLaunchIntentForPackage()
-         对任意用户选择的包名返回 null 导致 APP_LAUNCH 静默失效。
-         注意：这不是静态 <package> 白名单，用户可选包名不可穷举。 -->
     <queries>
+        <package android:name="club.touchtech.openmemeband" />
+        <package android:name="club.touchtech.openmemeband.debug" />
+        <intent>
+            <action android:name="club.touchtech.openmemeband.INTERCONNECT_BRIDGE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -97,9 +97,16 @@
             </intent-filter>
         </receiver>
 
-        <!-- 联调注入：adb 广播模拟手环下发指令（不参与正式通信链路）。
-             刻意不导出：adb 显式组件广播对非导出 receiver 同样可达，
-             而导出会让任意第三方应用也能注入指令遥控手机。 -->
+        <!-- OpenMemeBand bridge wake -->
+        <receiver
+            android:name=".service.WakeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="club.touchtech.openmemeband.INTERCONNECT_WAKE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 联调注入：adb 广播模拟手环下发指令（不参与正式通信链路）。 -->
         <receiver
             android:name=".service.MockInjectReceiver"
             android:exported="false">

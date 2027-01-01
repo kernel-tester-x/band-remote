@@ -5,7 +5,7 @@ import android.util.Log
 import com.marvis.bandremote.command.CommandDispatcher
 import com.marvis.bandremote.transport.BandTransport
 import com.marvis.bandremote.transport.BleGattTransport
-import com.marvis.bandremote.transport.InterconnectTransport
+import com.marvis.bandremote.transport.DualInterconnectTransport
 import com.marvis.bandremote.transport.LinkState
 import com.marvis.bandremote.transport.MockTransport
 import com.marvis.bandremote.util.Prefs
@@ -86,7 +86,7 @@ class App : Application() {
 
     private fun createTransport(mode: String): BandTransport = when (mode) {
         Prefs.TRANSPORT_BLE -> BleGattTransport(this)
-        Prefs.TRANSPORT_INTERCONNECT -> InterconnectTransport(this)
+        Prefs.TRANSPORT_INTERCONNECT -> DualInterconnectTransport(this)
         else -> MockTransport()
     }
 }
