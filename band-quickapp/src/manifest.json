@@ -1,8 +1,8 @@
 {
   "package": "com.marvis.bandremote",
   "name": "Band Remote",
-  "versionName": "2.0.0",
-  "versionCode": 20,
+  "versionName": "2.1.0",
+  "versionCode": 21,
   "minPlatformVersion": 1000,
   "icon": "/common/logo_v2.png",
   "deviceTypeList": [
@@ -38,7 +38,7 @@
     }
   },
   "display": {
-    "backgroundColor": "#000000"
+    "backgroundColor": "#07080d"
   },
   "config": {
     "designWidth": 212

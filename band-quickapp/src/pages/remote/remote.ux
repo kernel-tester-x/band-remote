@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <!-- Top Status Bar + ControlPhone Phone Battery -->
+    <!-- Top Status Bar + Phone Battery -->
     <div class="statusbar">
       <div class="dot" style="background-color: {{ stateColor }};"></div>
       <text class="status-text">{{ stateText }}</text>
@@ -8,7 +8,7 @@
       <text else class="seq-text">#{{ lastSeq }}</text>
     </div>
 
-    <!-- 3-Mode Studio Top Segmented Switch -->
+    <!-- 3-Mode Studio Top Switch (Taller 46px / 38px tap + Artefact Candy.Chip #EEF27E) -->
     <div class="seg-bar">
       <div class="seg-btn {{ segActive === 'pad' ? 'seg-on' : '' }}" @click="setMode('pad')">
         <text class="seg-text {{ segActive === 'pad' ? 'seg-text-on' : '' }}">Pad</text>
@@ -34,7 +34,9 @@
         <div if="{{ previewOn }}" class="pad-cross-dot" style="left: {{ psx }}px; top: {{ psy }}px;"></div>
         <div if="{{ endOk }}" class="pad-dot-ok" style="left: {{ pex }}px; top: {{ pey }}px;"></div>
         <div if="{{ endWarn }}" class="pad-dot-warn" style="left: {{ pex }}px; top: {{ pey }}px;"></div>
-        <text class="gesture-arrow">{{ arrow }}</text>
+        <div class="pad-ic-disc">
+          <image class="pad-ic" src="{{ mode === 'mouse' ? '/common/icons/ic_mouse.png' : '/common/icons/ic_pad.png' }}"></image>
+        </div>
         <text class="gesture-label">{{ gestureLabel }}</text>
         <text class="gesture-tip">{{ padTip }}</text>
       </div>
@@ -42,36 +44,48 @@
       <div if="{{ mode === 'pad' }}" class="chip-row">
         <div class="chip-btn" @click="send('DOUBLE_TAP')"><text class="chip-text">2x Tap</text></div>
         <div class="chip-btn" @click="send('VOLUME_MUTE')"><text class="chip-text">Mute</text></div>
-        <div class="chip-btn chip-warn" @click="send('LOCK')"><text class="chip-text">Lock</text></div>
+        <div class="chip-btn chip-warn" @click="send('LOCK')"><text class="chip-text chip-warn-txt">Lock</text></div>
       </div>
       <div else class="chip-row">
-        <div class="chip-btn chip-blue" @click="clickCursorBtn"><text class="chip-text">Tap Click</text></div>
+        <div class="chip-btn chip-sky" @click="clickCursorBtn"><text class="chip-text chip-sky-txt">Tap Click</text></div>
         <div class="chip-btn" @click="setMode('keyboard')"><text class="chip-text">Keyboard</text></div>
       </div>
     </div>
 
-    <!-- MODE 3: KEYS -->
+    <!-- MODE 3: KEYS (Artefact Dark Jewel Bento Cards) -->
     <div elif="{{ mode === 'keys' }}" class="workspace keys-space">
       <div class="row-3">
-        <div class="k-tile k-vol" @click="send('VOLUME_DOWN')"><text class="k-lbl">Vol -</text></div>
-        <div class="k-tile k-vol" @click="send('VOLUME_MUTE')"><text class="k-lbl">Mute</text></div>
-        <div class="k-tile k-vol" @click="send('VOLUME_UP')"><text class="k-lbl">Vol +</text></div>
+        <div class="k-tile k-paper" @click="send('VOLUME_DOWN')"><text class="k-lbl">Vol -</text></div>
+        <div class="k-tile k-paper" @click="send('VOLUME_MUTE')"><text class="k-lbl">Mute</text></div>
+        <div class="k-tile k-paper" @click="send('VOLUME_UP')"><text class="k-lbl">Vol +</text></div>
       </div>
 
-      <div class="feat-card feat-kb" @click="setMode('keyboard')">
-        <text class="feat-title">Keyboard</text>
-        <text class="feat-sub">Scroll QWERTY &gt;</text>
+      <div class="feat-card feat-sky" @click="setMode('keyboard')">
+        <div class="feat-ic-box">
+          <image class="feat-ic" src="/common/icons/ic_kb.png"></image>
+        </div>
+        <div class="feat-meta">
+          <text class="feat-title">Keyboard</text>
+          <text class="feat-sub">Scroll QWERTY</text>
+        </div>
+        <text class="feat-chev">&gt;</text>
       </div>
 
-      <div class="feat-card feat-apps" @click="setMode('quickopen')">
-        <text class="feat-title">Quick Open</text>
-        <text class="feat-sub">Phone Apps &gt;</text>
+      <div class="feat-card feat-lav" @click="setMode('quickopen')">
+        <div class="feat-ic-box">
+          <image class="feat-ic" src="/common/icons/ic_apps.png"></image>
+        </div>
+        <div class="feat-meta">
+          <text class="feat-title">Quick Open</text>
+          <text class="feat-sub">Gemini &amp; Apps</text>
+        </div>
+        <text class="feat-chev">&gt;</text>
       </div>
 
       <div class="row-3">
-        <div class="k-tile" @click="send('NOTIFY_DISMISS')"><text class="k-lbl">Notifs</text></div>
-        <div class="k-tile" @click="send('QUICK_SETTINGS')"><text class="k-lbl">Quick</text></div>
-        <div class="k-tile k-warn" @click="send('LOCK')"><text class="k-lbl">Lock</text></div>
+        <div class="k-tile k-sage" @click="send('NOTIFY_DISMISS')"><text class="k-lbl">Notifs</text></div>
+        <div class="k-tile k-orchid" @click="send('QUICK_SETTINGS')"><text class="k-lbl">Quick</text></div>
+        <div class="k-tile k-blush" @click="send('LOCK')"><text class="k-lbl">Lock</text></div>
       </div>
 
       <div class="exit-row">
@@ -80,12 +94,12 @@
       </div>
     </div>
 
-    <!-- SUB-VIEW: IMPORTED NOTEPAD SimpleInputMethod SCROLLABLE KEYBOARD -->
+    <!-- SUB-VIEW: SCROLLABLE KEYBOARD -->
     <div elif="{{ mode === 'keyboard' }}" class="workspace kb-space">
       <div class="kb-util-row">
         <div class="kb-util kb-back" @click="setMode('keys')"><text class="kb-util-txt">&lt;</text></div>
-        <div class="kb-util {{ kbNum ? 'kb-util-on' : '' }}" @click="toggleKbNum"><text class="kb-util-txt">123</text></div>
-        <div class="kb-util {{ kbCaps && !kbNum ? 'kb-util-on' : '' }}" @click="toggleKbCaps"><text class="kb-util-txt">{{ kbCaps ? 'A' : 'a' }}</text></div>
+        <div class="kb-util {{ kbNum ? 'kb-util-on' : '' }}" @click="toggleKbNum"><text class="kb-util-txt {{ kbNum ? 'kb-util-txt-on' : '' }}">123</text></div>
+        <div class="kb-util {{ kbCaps && !kbNum ? 'kb-util-on' : '' }}" @click="toggleKbCaps"><text class="kb-util-txt {{ kbCaps && !kbNum ? 'kb-util-txt-on' : '' }}">{{ kbCaps ? 'A' : 'a' }}</text></div>
         <div class="kb-util kb-del" @click="kbBackspace"><text class="kb-util-txt">DEL</text></div>
       </div>
 
@@ -120,7 +134,7 @@
       </div>
     </div>
 
-    <!-- SUB-VIEW: IMPORTED ControlPhone QUICK OPEN APPS -->
+    <!-- SUB-VIEW: QUICK OPEN APPS (GEMINI + ARTEFACT DARK JEWEL TILES + PNG ICONS) -->
     <div elif="{{ mode === 'quickopen' }}" class="workspace qo-space">
       <div class="qo-head">
         <div class="kb-util kb-back qo-back" @click="setMode('keys')"><text class="kb-util-txt">&lt; Keys</text></div>
@@ -128,24 +142,51 @@
       </div>
 
       <div class="qo-row">
-        <div class="qo-btn" @click="launchPhoneApp('com.google.android.youtube', 'YouTube')"><text class="qo-txt">YouTube</text></div>
-        <div class="qo-btn" @click="launchPhoneApp('com.motorola.camera3', 'Camera')"><text class="qo-txt">Camera</text></div>
+        <div class="qo-btn qo-blush" @click="launchPhoneApp('com.google.android.youtube', 'YouTube')">
+          <image class="qo-ic" src="/common/icons/ic_yt.png"></image>
+          <text class="qo-txt">YouTube</text>
+        </div>
+        <div class="qo-btn qo-paper" @click="launchPhoneApp('com.motorola.camera3', 'Camera')">
+          <image class="qo-ic" src="/common/icons/ic_cam.png"></image>
+          <text class="qo-txt">Camera</text>
+        </div>
       </div>
       <div class="qo-row">
-        <div class="qo-btn" @click="launchPhoneApp('com.spotify.music', 'Spotify')"><text class="qo-txt">Spotify</text></div>
-        <div class="qo-btn" @click="launchPhoneApp('com.whatsapp', 'WhatsApp')"><text class="qo-txt">WhatsApp</text></div>
+        <div class="qo-btn qo-lav" @click="launchPhoneApp('com.google.android.apps.bard', 'Gemini')">
+          <image class="qo-ic" src="/common/icons/ic_gemini.png"></image>
+          <text class="qo-txt">Gemini</text>
+        </div>
+        <div class="qo-btn qo-sage" @click="launchPhoneApp('com.whatsapp', 'WhatsApp')">
+          <image class="qo-ic" src="/common/icons/ic_wa.png"></image>
+          <text class="qo-txt">WhatsApp</text>
+        </div>
       </div>
       <div class="qo-row">
-        <div class="qo-btn" @click="launchPhoneApp('com.android.chrome', 'Chrome')"><text class="qo-txt">Chrome</text></div>
-        <div class="qo-btn" @click="launchPhoneApp('com.google.android.apps.maps', 'Maps')"><text class="qo-txt">Maps</text></div>
+        <div class="qo-btn qo-sky" @click="launchPhoneApp('com.android.chrome', 'Chrome')">
+          <image class="qo-ic" src="/common/icons/ic_chrome.png"></image>
+          <text class="qo-txt">Chrome</text>
+        </div>
+        <div class="qo-btn qo-peach" @click="launchPhoneApp('com.google.android.apps.maps', 'Maps')">
+          <image class="qo-ic" src="/common/icons/ic_maps.png"></image>
+          <text class="qo-txt">Maps</text>
+        </div>
       </div>
     </div>
 
-    <!-- ALWAYS-VISIBLE DOCKED NAV BAR -->
+    <!-- ALWAYS-VISIBLE ARTEFACT CREATEDOCK NAV BAR -->
     <div class="docked-nav">
-      <div class="nav-btn" @click="send('BACK')"><text class="nav-txt">Back</text></div>
-      <div class="nav-btn nav-home" @click="send('HOME')"><text class="nav-txt nav-home-txt">Home</text></div>
-      <div class="nav-btn" @click="send('RECENTS')"><text class="nav-txt">Apps</text></div>
+      <div class="nav-btn" @click="send('BACK')">
+        <image class="nav-ic" src="/common/icons/ic_back.png"></image>
+        <text class="nav-txt">Back</text>
+      </div>
+      <div class="nav-btn nav-home" @click="send('HOME')">
+        <image class="nav-ic" src="/common/icons/ic_home.png"></image>
+        <text class="nav-txt nav-home-txt">Home</text>
+      </div>
+      <div class="nav-btn" @click="send('RECENTS')">
+        <image class="nav-ic" src="/common/icons/ic_recents.png"></image>
+        <text class="nav-txt">Apps</text>
+      </div>
     </div>
   </div>
 </template>
@@ -756,9 +797,9 @@ export default {
   width: 212px;
   height: 520px;
   flex-direction: column;
-  background-color: #000000;
-  padding-top: 30px;
-  padding-bottom: 20px;
+  background-color: #07080d;
+  padding-top: 32px;
+  padding-bottom: 24px;
   padding-left: 10px;
   padding-right: 10px;
 }
@@ -781,14 +822,15 @@ export default {
 
 .status-text {
   font-size: 11px;
-  color: #a0abc0;
+  color: #cbd5e1;
+  font-weight: bold;
   margin-right: 6px;
 }
 
 .batt-pill {
   font-size: 10px;
-  color: #86efac;
-  background-color: #132a1d;
+  color: #6ee7d2;
+  background-color: #103a36;
   border-radius: 8px;
   padding-left: 6px;
   padding-right: 6px;
@@ -798,41 +840,44 @@ export default {
 
 .seq-text {
   font-size: 10px;
-  color: #555555;
+  color: #64748b;
 }
 
-/* 3-Mode Studio Top Switch */
+/* Taller 46px (38px tap) 3-Mode Studio Switch + Artefact Candy.Chip #EEF27E */
 .seg-bar {
-  width: 172px;
-  height: 32px;
-  margin-left: 10px;
+  width: 184px;
+  height: 46px;
+  margin-left: 4px;
   margin-bottom: 8px;
   flex-direction: row;
-  background-color: #141822;
-  border-radius: 16px;
-  padding: 3px;
+  align-items: center;
+  background-color: #141824;
+  border-width: 1px;
+  border-color: #2a3142;
+  border-radius: 23px;
+  padding: 4px;
 }
 
 .seg-btn {
   flex: 1;
-  height: 26px;
-  border-radius: 13px;
+  height: 38px;
+  border-radius: 19px;
   justify-content: center;
   align-items: center;
 }
 
 .seg-on {
-  background-color: #2457e6;
+  background-color: #eef27e;
 }
 
 .seg-text {
-  font-size: 11px;
-  color: #8e98ab;
+  font-size: 13px;
+  color: #94a3b8;
   font-weight: bold;
 }
 
 .seg-text-on {
-  color: #ffffff;
+  color: #1c2433;
 }
 
 /* Workspace */
@@ -850,45 +895,57 @@ export default {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background-color: #0e121a;
-  border-radius: 22px;
+  background-color: #131722;
+  border-width: 1px;
+  border-color: #283042;
+  border-radius: 24px;
   margin-bottom: 6px;
 }
 
 .gesture-pad-mouse {
-  background-color: #0c1628;
+  background-color: #112440;
   border-width: 1px;
-  border-color: #3b82f6;
+  border-color: #2d79d6;
 }
 
-.gesture-arrow {
-  font-size: 36px;
-  color: #4f8ef7;
+.pad-ic-disc {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background-color: #1e2638;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.pad-ic {
+  width: 28px;
+  height: 28px;
 }
 
 .gesture-label {
   font-size: 14px;
-  color: #ffffff;
+  color: #f1f5f9;
   font-weight: bold;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .gesture-tip {
   font-size: 10px;
-  color: #7b869a;
-  margin-top: 4px;
+  color: #94a3b8;
+  margin-top: 3px;
 }
 
 .pad-cross-v {
   position: absolute;
   width: 1px;
-  background-color: #3a6bd0;
+  background-color: #3b82f6;
 }
 
 .pad-cross-h {
   position: absolute;
   height: 1px;
-  background-color: #3a6bd0;
+  background-color: #3b82f6;
 }
 
 .pad-cross-dot {
@@ -903,108 +960,155 @@ export default {
 
 .pad-dot-ok {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
-  border-radius: 5px;
-  background-color: #22c55e;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  border-radius: 4px;
+  background-color: #34c759;
 }
 
 .pad-dot-warn {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
-  border-radius: 5px;
-  background-color: #f59e0b;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  border-radius: 4px;
+  background-color: #ff5b4f;
 }
 
 .chip-row {
   width: 192px;
-  height: 30px;
+  height: 36px;
   flex-direction: row;
   justify-content: space-between;
 }
 
 .chip-btn {
   flex: 1;
-  height: 30px;
-  border-radius: 12px;
-  background-color: #161b26;
+  height: 36px;
+  border-radius: 18px;
+  background-color: #161b28;
+  border-width: 1px;
+  border-color: #293145;
   justify-content: center;
   align-items: center;
   margin-left: 2px;
   margin-right: 2px;
 }
 
-.chip-blue {
-  background-color: #172a52;
+.chip-sky {
+  background-color: #0a84ff;
+  border-color: #3b9eff;
 }
 
 .chip-warn {
-  background-color: #2a181e;
+  background-color: #521827;
+  border-color: #8f2644;
 }
 
 .chip-text {
-  font-size: 10px;
-  color: #dbeafe;
+  font-size: 11px;
+  color: #f1f5f9;
   font-weight: bold;
 }
 
-/* KEYS MODE */
+.chip-sky-txt {
+  color: #ffffff;
+}
+
+.chip-warn-txt {
+  color: #ffe9ee;
+}
+
+/* KEYS STUDIO — ARTEFACT DARK JEWEL BENTO CARDS */
 .keys-space {
   justify-content: space-between;
 }
 
 .row-3 {
   width: 192px;
-  height: 48px;
+  height: 44px;
   flex-direction: row;
   justify-content: space-between;
 }
 
 .k-tile {
   width: 60px;
-  height: 48px;
-  border-radius: 14px;
-  background-color: #161b26;
+  height: 44px;
+  border-radius: 16px;
+  border-width: 1px;
   justify-content: center;
   align-items: center;
 }
 
-.k-vol {
-  background-color: #142238;
+.k-paper {
+  background-color: #171c28;
+  border-color: #2a3245;
 }
 
-.k-warn {
-  background-color: #28161b;
+.k-sage {
+  background-color: #144a44;
+  border-color: #22786e;
+}
+
+.k-orchid {
+  background-color: #512161;
+  border-color: #7c3594;
+}
+
+.k-blush {
+  background-color: #6e2133;
+  border-color: #a6344f;
 }
 
 .k-lbl {
-  font-size: 12px;
-  color: #ffffff;
+  font-size: 11px;
+  color: #f1f5f9;
   font-weight: bold;
 }
 
 .feat-card {
   width: 192px;
-  height: 50px;
-  border-radius: 16px;
+  height: 56px;
+  border-radius: 22px;
+  border-width: 1px;
   flex-direction: row;
-  justify-content: space-between;
   align-items: center;
-  padding-left: 14px;
+  padding-left: 10px;
   padding-right: 12px;
 }
 
-.feat-kb {
-  background-color: #2563eb;
+.feat-sky {
+  background-color: #19447a;
+  border-color: #2f6db8;
 }
 
-.feat-apps {
-  background-color: #1f2b3f;
+.feat-lav {
+  background-color: #312b6e;
+  border-color: #5248ad;
+}
+
+.feat-ic-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background-color: #2a354d;
+  justify-content: center;
+  align-items: center;
+  margin-right: 10px;
+}
+
+.feat-ic {
+  width: 20px;
+  height: 20px;
+}
+
+.feat-meta {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .feat-title {
@@ -1015,7 +1119,13 @@ export default {
 
 .feat-sub {
   font-size: 10px;
-  color: #dbeafe;
+  color: #cbd5e1;
+}
+
+.feat-chev {
+  font-size: 14px;
+  color: #cbd5e1;
+  font-weight: bold;
 }
 
 .exit-row {
@@ -1028,27 +1138,32 @@ export default {
 .exit-btn {
   width: 92px;
   height: 32px;
-  border-radius: 12px;
-  background-color: #1a1f2b;
+  border-radius: 16px;
+  background-color: #151924;
+  border-width: 1px;
+  border-color: #262e40;
   justify-content: center;
   align-items: center;
 }
 
 .exit-quit {
-  background-color: #2a1519;
+  background-color: #3d141e;
+  border-color: #6e2133;
 }
 
 .exit-txt {
   font-size: 11px;
-  color: #94a3b8;
+  color: #cbd5e1;
+  font-weight: bold;
 }
 
 .exit-quit-txt {
   font-size: 11px;
-  color: #fca5a5;
+  color: #fda4af;
+  font-weight: bold;
 }
 
-/* NOTEPAD SimpleInputMethod KEYBOARD */
+/* SCROLLABLE KEYBOARD (Artefact Dark Theme) */
 .kb-space {
   justify-content: space-between;
 }
@@ -1056,7 +1171,7 @@ export default {
 .kb-util-row {
   width: 184px;
   height: 32px;
-  margin-left: 6px;
+  margin-left: 4px;
   flex-direction: row;
   justify-content: space-between;
   margin-bottom: 5px;
@@ -1065,38 +1180,48 @@ export default {
 .kb-util {
   width: 42px;
   height: 32px;
-  border-radius: 10px;
-  background-color: #262626;
+  border-radius: 14px;
+  background-color: #171c28;
+  border-width: 1px;
+  border-color: #2a3245;
   justify-content: center;
   align-items: center;
 }
 
 .kb-util-on {
-  background-color: #2563eb;
+  background-color: #eef27e;
+  border-color: #eef27e;
 }
 
 .kb-back {
-  background-color: #1a2233;
+  background-color: #192030;
 }
 
 .kb-del {
-  background-color: #2f1a1f;
+  background-color: #6e2133;
+  border-color: #a6344f;
 }
 
 .kb-util-txt {
   font-size: 12px;
-  color: #ffffff;
+  color: #f1f5f9;
   font-weight: bold;
+}
+
+.kb-util-txt-on {
+  color: #1c2433;
 }
 
 .kb-input-bar {
   width: 184px;
   height: 36px;
-  margin-left: 6px;
+  margin-left: 4px;
   flex-direction: row;
   align-items: center;
-  background-color: #101520;
-  border-radius: 12px;
+  background-color: #10131c;
+  border-width: 1px;
+  border-color: #262e40;
+  border-radius: 14px;
   padding-left: 8px;
   padding-right: 4px;
   margin-bottom: 6px;
@@ -1105,7 +1230,7 @@ export default {
 .kb-preview {
   flex: 1;
   font-size: 12px;
-  color: #ffffff;
+  color: #f1f5f9;
   lines: 1;
   text-overflow: ellipsis;
 }
@@ -1113,31 +1238,31 @@ export default {
 .kb-send {
   width: 48px;
   height: 28px;
-  border-radius: 9px;
-  background-color: #22c55e;
+  border-radius: 10px;
+  background-color: #0a84ff;
   justify-content: center;
   align-items: center;
 }
 
 .kb-send-txt {
   font-size: 11px;
-  color: #03200e;
+  color: #ffffff;
   font-weight: bold;
 }
 
 .sim-scroll {
   width: 184px;
   flex: 1;
-  margin-left: 6px;
+  margin-left: 4px;
   flex-direction: row;
-  background-color: #090b10;
-  border-radius: 14px;
+  background-color: #0c0f17;
+  border-radius: 16px;
   margin-bottom: 6px;
 }
 
 .sim-inner {
   width: 500px;
-  height: 150px;
+  height: 146px;
   flex-direction: column;
   justify-content: space-around;
   padding-left: 8px;
@@ -1147,7 +1272,7 @@ export default {
 }
 
 .sim-row {
-  height: 42px;
+  height: 40px;
   flex-direction: row;
   align-items: center;
 }
@@ -1162,9 +1287,11 @@ export default {
 
 .sim-key {
   width: 44px;
-  height: 40px;
-  border-radius: 10px;
-  background-color: #262626;
+  height: 38px;
+  border-radius: 11px;
+  background-color: #1a2030;
+  border-width: 1px;
+  border-color: #2c354a;
   justify-content: center;
   align-items: center;
   margin-right: 4px;
@@ -1172,14 +1299,14 @@ export default {
 
 .sim-key-txt {
   font-size: 17px;
-  color: #ffffff;
+  color: #f1f5f9;
   font-weight: bold;
 }
 
 .kb-bottom-row {
   width: 184px;
   height: 36px;
-  margin-left: 6px;
+  margin-left: 4px;
   flex-direction: row;
   justify-content: space-between;
 }
@@ -1187,15 +1314,18 @@ export default {
 .kb-act {
   width: 100px;
   height: 36px;
-  border-radius: 12px;
-  background-color: #262626;
+  border-radius: 16px;
+  background-color: #171c28;
+  border-width: 1px;
+  border-color: #2a3245;
   justify-content: center;
   align-items: center;
 }
 
 .kb-enter {
   width: 78px;
-  background-color: #172a52;
+  background-color: #0a84ff;
+  border-color: #3b9eff;
 }
 
 .kb-act-txt {
@@ -1204,7 +1334,7 @@ export default {
   font-weight: bold;
 }
 
-/* QUICK OPEN APPS */
+/* QUICK OPEN APPS (Artefact Dark Jewel Tiles + Crisp PNG Icons) */
 .qo-space {
   justify-content: space-between;
 }
@@ -1222,8 +1352,8 @@ export default {
 }
 
 .qo-title {
-  font-size: 13px;
-  color: #dbeafe;
+  font-size: 14px;
+  color: #f1f5f9;
   font-weight: bold;
 }
 
@@ -1237,47 +1367,73 @@ export default {
 .qo-btn {
   width: 92px;
   height: 76px;
-  border-radius: 16px;
-  background-color: #161c29;
+  border-radius: 20px;
+  border-width: 1px;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
 }
 
+.qo-blush  { background-color: #6e2133; border-color: #a6344f; }
+.qo-paper  { background-color: #171c28; border-color: #2d364a; }
+.qo-lav    { background-color: #312b6e; border-color: #5248ad; }
+.qo-sage   { background-color: #144a44; border-color: #22786e; }
+.qo-sky    { background-color: #19447a; border-color: #2f6db8; }
+.qo-peach  { background-color: #703b1e; border-color: #a85a30; }
+
+.qo-ic {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 5px;
+}
+
 .qo-txt {
-  font-size: 13px;
-  color: #ffffff;
+  font-size: 12px;
+  color: #f1f5f9;
   font-weight: bold;
 }
 
-/* ALWAYS-VISIBLE DOCKED NAV BAR */
+/* ARTEFACT CREATEDOCK NAV BAR (Solid White Home Pill) */
 .docked-nav {
   width: 176px;
-  height: 44px;
+  height: 46px;
   margin-left: 8px;
+  padding: 4px;
+  border-radius: 23px;
+  background-color: #121622;
+  border-width: 1px;
+  border-color: #283044;
   flex-direction: row;
   justify-content: space-between;
+  align-items: center;
 }
 
 .nav-btn {
-  width: 54px;
-  height: 44px;
-  border-radius: 15px;
-  background-color: #181d29;
+  width: 52px;
+  height: 38px;
+  border-radius: 19px;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
 }
 
 .nav-home {
-  background-color: #1d263b;
+  background-color: #ffffff;
+}
+
+.nav-ic {
+  width: 16px;
+  height: 16px;
+  margin-bottom: 1px;
 }
 
 .nav-txt {
-  font-size: 11px;
+  font-size: 9px;
   color: #cbd5e1;
   font-weight: bold;
 }
 
 .nav-home-txt {
-  color: #93c5fd;
+  color: #172033;
 }
 </style>

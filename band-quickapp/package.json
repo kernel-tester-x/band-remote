@@ -1,13 +1,13 @@
 {
   "name": "band-remote-quickapp",
-  "version": "1.0.0",
-  "description": "小米手环9 遥控手机 - Vela JS 快应用端（打包产出 rpk）",
+  "version": "2.1.0",
+  "description": "Band Remote for Mi Band 10 - Vela QuickApp",
   "author": "Liu Yifan",
   "license": "MIT",
   "scripts": {
     "start": "aiot start",
-    "build": "aiot build",
-    "release": "aiot release"
+    "build": "python3 scripts/gen_icons.py && aiot build",
+    "release": "python3 scripts/gen_icons.py && aiot release"
   },
   "devDependencies": {
     "aiot-toolkit": "^2.0.5"
